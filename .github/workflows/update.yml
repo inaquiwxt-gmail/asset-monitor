@@ -1,0 +1,57 @@
+name: Update Market Data
+
+on:
+  schedule:
+    # A股交易日盘中 (UTC 01:30–07:30 ≈ 北京时间 09:30–15:30，每30分钟)
+    - cron: '*/30 1-7 * * 1-5'
+    # A股盘后校准 (UTC 08:15 = 北京时间 16:15)
+    - cron: '15 8 * * 1-5'
+    # 美股收盘 + 黄金夜盘 + T+1国家队份额刷新 (UTC 22:30 = 北京时间次日 06:30)
+    - cron: '30 22 * * 1-5'
+  workflow_dispatch:
+    inputs:
+      force_peaks:
+        description: '强制重算近250日K线基准'
+        required: false
+        default: 'false'
+        type: boolean
+
+permissions:
+  contents: write
+
+concurrency:
+  group: update-market-data
+  cancel-in-progress: true
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Fetch market snapshot
+        run: |
+          if [ "${{ github.event.inputs.force_peaks }}" = "true" ]; then
+            python3 scripts/update_data.py --force-peaks
+          else
+            python3 scripts/update_data.py
+          fi
+
+      - name: Commit & push updated snapshot
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data/latest.json data/peaks.json
+          if git diff --cached --quiet; then
+            echo "No changes to commit."
+            exit 0
+          fi
+          git commit -m "chore(data): update market snapshot"
+          git pull --rebase origin main || true
+          git push origin main
