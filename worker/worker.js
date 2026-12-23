@@ -1,7 +1,7 @@
 /**
  * 周期资产监控 · Cloudflare Worker 实时行情与情绪聚合 API
- * - 零外部依赖，纯 Web Standards + Workers KV (CACHE_KV) + Cache API
- * - 实时行情每次直连新浪（<300ms），250日K线 KV 缓存 12h，国家队/宏观情绪 KV 缓存 15m
+ * - 零外部依赖，纯 Web Standards + Workers KV (CACHE_KV) + Cloudflare Edge Cache
+ * - 收紧 CORS 仅允许自有站点跨域；20s 边缘缓存（手动 ?refresh=1 限频 5s）；KV 缓存 15m/12h 防刷额度
  * - 输出结构与静态 data/latest.json 100% 兼容
  */
 
@@ -130,11 +130,29 @@ const NATIONAL_TEAM = [
   { code: 'sh510500', short: '中证500(南方)', ticker: '510500' },
 ];
 
-const CORS_HEADERS = {
-  'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Methods': 'GET, OPTIONS',
-  'Access-Control-Allow-Headers': 'Content-Type',
-};
+const ALLOWED_ORIGINS = new Set([
+  'https://github.inaqui.cn',
+  'https://inaquiwxt-gmail.github.io',
+]);
+
+function isAllowedOrigin(origin) {
+  if (!origin) return false;
+  if (ALLOWED_ORIGINS.has(origin)) return true;
+  return /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin);
+}
+
+function corsHeaders(request) {
+  const origin = request.headers.get('Origin') || '';
+  const h = {
+    'Access-Control-Allow-Methods': 'GET, OPTIONS',
+    'Access-Control-Allow-Headers': 'Content-Type',
+    'Vary': 'Origin',
+  };
+  if (isAllowedOrigin(origin)) {
+    h['Access-Control-Allow-Origin'] = origin;
+  }
+  return h;
+}
 
 function round(n, dec = 2) {
   if (n == null || Number.isNaN(n)) return null;
@@ -206,17 +224,15 @@ async function kvCachedJson(env, ctx, key, ttlSec, force, producer) {
   return { data: finalData, cache: fresh != null ? 'kv-miss' : 'kv-stale' };
 }
 
-async function cachedEdgeResponse(ctx, cacheKey, ttlSec, force, producer) {
+async function cachedEdgeResponse(ctx, origin, cacheKey, ttlSec, producer) {
   const cache = caches.default;
-  const req = new Request(`https://cache.asset-monitor.internal/${cacheKey}`);
-  if (!force) {
-    const hit = await cache.match(req);
-    if (hit) {
-      try {
-        return { data: await hit.json(), edgeCache: 'hit' };
-      } catch {
-        // ignore corrupted cache
-      }
+  const req = new Request(`${origin}/__cache/${cacheKey}`);
+  const hit = await cache.match(req);
+  if (hit) {
+    try {
+      return { data: await hit.json(), edgeCache: 'hit' };
+    } catch {
+      // ignore corrupted cache
     }
   }
   const res = await producer();
@@ -699,7 +715,7 @@ async function fetchJiuquanMacroAndNt() {
   return { cn_fg, us_fg, eb_temp, bonds, nt_pos };
 }
 
-async function buildPayload(env, ctx, forceRefresh, forcePeaks) {
+async function buildPayload(env, ctx) {
   const cst = nowCstParts();
   const codeSet = new Set(['znb_VIX', 'DINIW', 'fx_susdcnh']);
   for (const cfg of Object.values(ASSETS)) {
@@ -713,12 +729,12 @@ async function buildPayload(env, ctx, forceRefresh, forcePeaks) {
   }
   for (const nt of NATIONAL_TEAM) codeSet.add(nt.code);
 
-  // 完全并行：实时新浪 + 15m KV 宏观/国家队 + 12h KV 250日K线
+  // 完全并行：实时新浪 + 15m KV 宏观/国家队 + 12h KV 250日K线（不开放外部强刷KV，严守免费写入配额）
   const quotesPromise = fetchSinaBatch([...codeSet].sort()).catch((e) => {
     console.log(JSON.stringify({ level: 'error', tag: 'sina_batch', err: String(e) }));
     return {};
   });
-  const macroNtPromise = kvCachedJson(env, ctx, 'jiuquan-macro-nt-v1', 900, forcePeaks, async (stale) => {
+  const macroNtPromise = kvCachedJson(env, ctx, 'jiuquan-macro-nt-v1', 900, false, async (stale) => {
     const fresh = await fetchJiuquanMacroAndNt();
     if (!fresh.nt_pos && stale?.nt_pos) fresh.nt_pos = stale.nt_pos;
     if (!fresh.cn_fg && stale?.cn_fg) fresh.cn_fg = stale.cn_fg;
@@ -727,7 +743,7 @@ async function buildPayload(env, ctx, forceRefresh, forcePeaks) {
     if (!fresh.bonds && stale?.bonds) fresh.bonds = stale.bonds;
     return fresh;
   });
-  const peaksPromise = kvCachedJson(env, ctx, 'peaks-250d-v1', 43200, forcePeaks, async (stale) => {
+  const peaksPromise = kvCachedJson(env, ctx, 'peaks-250d-v1', 43200, false, async (stale) => {
     const q = await quotesPromise;
     return computePeaks(q, stale);
   });
@@ -950,26 +966,30 @@ async function buildPayload(env, ctx, forceRefresh, forcePeaks) {
 
 export default {
   async fetch(request, env, ctx) {
+    const cors = corsHeaders(request);
     if (request.method === 'OPTIONS') {
-      return new Response(null, { status: 204, headers: CORS_HEADERS });
+      return new Response(null, { status: 204, headers: cors });
+    }
+    if (request.method !== 'GET') {
+      return new Response('Method Not Allowed', { status: 405, headers: cors });
     }
     const url = new URL(request.url);
     if (url.pathname === '/health') {
       return new Response(JSON.stringify({ ok: true, time: nowCstParts().full }), {
-        headers: { 'Content-Type': 'application/json; charset=utf-8', ...CORS_HEADERS },
+        headers: { 'Content-Type': 'application/json; charset=utf-8', ...cors },
       });
     }
     if (url.pathname === '/' || url.pathname === '/api/data') {
       const t0 = Date.now();
-      const forceRefresh = url.searchParams.get('refresh') === '1';
-      const forcePeaks = url.searchParams.get('refresh_peaks') === '1';
+      const manualRefresh = url.searchParams.get('refresh') === '1';
       try {
+        // 普通请求 20s 边缘缓存；手动 ?refresh=1 独立 5s 防抖缓存，既能立即强刷又防恶意刷上游
         const res = await cachedEdgeResponse(
           ctx,
-          'api-data-response-v1',
-          20,
-          forceRefresh || forcePeaks,
-          async () => buildPayload(env, ctx, forceRefresh, forcePeaks),
+          url.origin,
+          manualRefresh ? 'api-data-manual-v2' : 'api-data-v2',
+          manualRefresh ? 5 : 20,
+          async () => buildPayload(env, ctx),
         );
         const ms = Date.now() - t0;
         return new Response(JSON.stringify(res.data), {
@@ -981,17 +1001,17 @@ export default {
             'X-Cache-Peaks': res.meta?.peaksCache || 'edge',
             'X-Cache-Macro': res.meta?.macroCache || 'edge',
             'Access-Control-Expose-Headers': 'X-Worker-Ms, X-Cache-Edge, X-Cache-Peaks, X-Cache-Macro',
-            ...CORS_HEADERS,
+            ...cors,
           },
         });
       } catch (e) {
         console.log(JSON.stringify({ level: 'error', tag: 'api_data', err: String(e) }));
         return new Response(JSON.stringify({ error: String(e) }), {
           status: 500,
-          headers: { 'Content-Type': 'application/json; charset=utf-8', ...CORS_HEADERS },
+          headers: { 'Content-Type': 'application/json; charset=utf-8', ...cors },
         });
       }
     }
-    return new Response('Not Found', { status: 404, headers: CORS_HEADERS });
+    return new Response('Not Found', { status: 404, headers: cors });
   },
 };
