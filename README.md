@@ -4,7 +4,7 @@
 > 无需本地运行服务，由 **Cloudflare Worker（Workers KV 边缘缓存）实时聚合行情 + GitHub Pages 静态托管**零成本驱动，打开即刷新最新行情，并在实时接口不可达时自动降级到静态快照，帮助在 90% 的横盘垃圾时间里管住手，只在真正的大级别位置果断出手。
 
 - **在线看板**：[https://github.inaqui.cn/asset-monitor/](https://github.inaqui.cn/asset-monitor/)
-- **实时 API（Cloudflare Worker）**：`https://asset-monitor-api.inaquiwxt.workers.dev/api/data`
+- **实时 API（Cloudflare Worker 自定义域名）**：`https://api.inaqui.cn/api/data`
 - **备用静态快照刷新**：[Actions → Update Market Data](https://github.com/inaquiwxt-gmail/asset-monitor/actions/workflows/update.yml)
 - **导航主页**：[https://github.inaqui.cn/](https://github.inaqui.cn/)
 
@@ -82,9 +82,9 @@ flowchart LR
 | **实时行情**（A500 / 黄金 / 标普 / 纳指 / 红利 / 资源 / VIX / DXY / 汇率 / 4宽基成交额） | 直连新浪，前端每 30 秒轮询；点击「↻ 实时刷新」带 `?refresh=1` | 盘中秒级跟随市场变化 |
 | **宏观与国家队仓位**（18只宽基ETF份额、韭圈儿恐贪、CNN恐贪、中美10Y国债、股债性价比） | Cloudflare Workers KV 缓存 **15 分钟**（带 7 天 stale 兜底） | 避免频繁打上游接口，同时保证 T+1 日频更新及时同步 |
 | **250 日 K 线基准**（近250日高低点、年线、国家队20日均量、VIX 250日区间） | Cloudflare Workers KV 缓存 **12 小时**（`?refresh_peaks=1` 可强刷） | 每日自动滚动重算，极低延迟 |
-| **静态兜底快照**（`data/latest.json`） | `worker` 超时 7.5 秒未响应时自动降级展示 | 兼容无代理网络环境，保证页面永远不白屏 |
+| **静态兜底快照**（`data/latest.json`） | 首屏并行加载秒开，实时接口 15 秒不可达时自动降级展示 | 兼顾秒开体验与极端断网容灾 |
 
-> **国内免代理直连说明**：Cloudflare 默认分配的 `*.workers.dev` 域名在部分国内网络环境下存在 DNS 污染。如需在国内手机/电脑免代理直连实时接口，可将自有域名（如 `inaqui.cn`）DNS 托管至 Cloudflare 后，给 `asset-monitor-api` 绑定自定义子域名（如 `api.inaqui.cn`），再将 `index.html` 顶部的 `LIVE_API` 改为该子域名即可。
+> **国内免代理直连**：Worker 已绑定自有子域名 `api.inaqui.cn`（Cloudflare DNS 托管 + 自动 HTTPS 证书 + Edge Cache 边缘缓存），国内电脑与手机 5G 免代理均可直接实时刷新。
 
 ---
 

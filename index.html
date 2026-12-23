@@ -168,20 +168,20 @@
 </div>
 
 <div class="mx-4 mt-6 text-center text-[11px] text-slate-400">
-  基于周金涛康波周期理念 · 行情由 Cloudflare Worker 实时聚合（打开即刷新，每 30 秒自动更新，不可达时自动降级静态快照） · 仅供个人周期观察参考
+  基于周金涛康波周期理念 · 行情由 api.inaqui.cn（Cloudflare Worker）实时聚合，打开即刷新、每 30 秒自动更新，不可达时自动降级静态快照 · 仅供个人周期观察参考
 </div>
 
 </div>
 
 <script>
-const LIVE_API       = 'https://asset-monitor-api.inaquiwxt.workers.dev/api/data';
+const LIVE_API       = 'https://api.inaqui.cn/api/data';
 const ORDER_CORE     = ['a500', 'gold', 'spx', 'ndx'];
 const ORDER_DIVIDEND = ['div_low', 'div_100'];
 const ORDER_RESOURCE = ['res_metal', 'res_rare'];
 const LS_KEY = 'cycle_monitor_exec_v1';
 
 let state = null;
-let stateMode = 'static';
+let stateMode = 'syncing';
 let pollTimer = null;
 let isLoading = false;
 
@@ -775,13 +775,18 @@ function render(data, mode = stateMode) {
   const srcBadge = document.getElementById('src-badge');
   if (mode === 'live') {
     srcBadge.className = 'text-[11px] font-semibold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200';
-    srcBadge.textContent = '● 实时 · CF Worker';
-    srcBadge.title = '已连接 Cloudflare Worker 实时接口，每 30 秒自动刷新';
+    srcBadge.textContent = '● 实时 · api.inaqui.cn';
+    srcBadge.title = '已直连 api.inaqui.cn 实时接口，每 30 秒自动刷新';
     document.getElementById('hdr-time').textContent = `实时更新 ${data.updated_at || ''}`;
+  } else if (mode === 'syncing') {
+    srcBadge.className = 'text-[11px] font-semibold px-2 py-0.5 rounded-full bg-sky-50 text-sky-700 border border-sky-200';
+    srcBadge.textContent = '◌ 正在拉取实时…';
+    srcBadge.title = '先展示静态快照秒开，后台正在同步最新实时行情';
+    document.getElementById('hdr-time').textContent = `快照时间 ${data.updated_at || ''}`;
   } else {
     srcBadge.className = 'text-[11px] font-semibold px-2 py-0.5 rounded-full bg-amber-50 text-amber-700 border border-amber-200';
     srcBadge.textContent = '● 静态快照';
-    srcBadge.title = '实时接口暂不可达（如国内直连 *.workers.dev 未开代理），已自动降级为 GitHub 静态快照';
+    srcBadge.title = '实时接口暂不可达，已自动降级为 GitHub 静态快照';
     document.getElementById('hdr-time').textContent = `快照时间 ${data.updated_at || ''}`;
   }
 
@@ -820,19 +825,41 @@ async function loadData(manual = false) {
   isLoading = true;
   const spin = document.getElementById('spin');
   spin.classList.remove('hidden');
+
+  const isFirstPaint = !state;
+  let liveDone = false;
+  let snapFallback = null;
+
+  // 首屏并行先拉静态快照秒开，避免跨洋网络抖动时白屏等待
+  const snapPromise = isFirstPaint
+    ? fetchJsonWithTimeout('./data/latest.json?t=' + Date.now(), 8000)
+        .then(d => {
+          snapFallback = d;
+          if (!liveDone && d && d.assets) render(d, 'syncing');
+          return d;
+        })
+        .catch(() => null)
+    : null;
+
   try {
     const apiUrl = `${LIVE_API}?${manual ? 'refresh=1&' : ''}t=${Date.now()}`;
-    const liveData = await fetchJsonWithTimeout(apiUrl, manual ? 12000 : 7500);
+    const liveData = await fetchJsonWithTimeout(apiUrl, manual ? 25000 : 22000);
     if (!liveData || !liveData.assets) throw new Error('实时接口数据不完整');
+    liveDone = true;
     render(liveData, 'live');
     scheduleNextPoll(30_000);
   } catch (liveErr) {
+    liveDone = true;
     try {
-      const snapData = await fetchJsonWithTimeout('./data/latest.json?t=' + Date.now(), 8000);
+      const snapData = snapFallback || (snapPromise ? await snapPromise : null)
+        || await fetchJsonWithTimeout('./data/latest.json?t=' + Date.now(), 8000);
+      if (!snapData || !snapData.assets) throw new Error('快照不可用');
       render(snapData, 'static');
-      scheduleNextPoll(120_000);
+      scheduleNextPoll(90_000);
     } catch (snapErr) {
-      document.getElementById('verdict').innerHTML = `<div class="text-red-500 text-sm font-semibold">加载数据失败：实时接口(${liveErr.message}) 与静态快照(${snapErr.message}) 均不可用</div>`;
+      if (!state) {
+        document.getElementById('verdict').innerHTML = `<div class="text-red-500 text-sm font-semibold">加载数据失败：实时接口(${liveErr.message}) 与静态快照(${snapErr.message}) 均不可用</div>`;
+      }
       scheduleNextPoll(60_000);
     }
   } finally {
