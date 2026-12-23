@@ -1,6 +1,6 @@
 {
-  "updated_at": "2026-12-22 17:32:41 CST",
-  "peaks_updated": "2026-12-22T17:32:20.649381+08:00",
+  "updated_at": "2026-12-23 09:49:46 CST",
+  "peaks_updated": "2026-12-23T09:49:25.042871+08:00",
   "cycle_tag": "康波萧条尾声 → 2028–2030 新周期前夜",
   "assets": {
     "a500": {
@@ -15,15 +15,15 @@
       "anchor_label": "国家队11月政策底锚 (4615)",
       "dca_text": "观望不追 · 急跌分2笔跟国家队",
       "note": "单日急跌 -2%~-3% 砸向档位时，盘中/尾盘可先打一半，防次日填坑",
-      "price": 4767.2379,
-      "chg_pct": -1.03,
-      "quote_time": "2026-12-22 15:35:51",
+      "price": 4759.828,
+      "chg_pct": -0.16,
+      "quote_time": "2026-12-23 09:49:36",
       "ref": {
         "label": "159352",
         "prefix": "¥",
         "dec": 3,
-        "price": 1.069,
-        "chg_pct": -0.93
+        "price": 1.067,
+        "chg_pct": -0.19
       },
       "qdii_etf": null,
       "peak": 6373.56,
@@ -31,10 +31,10 @@
       "low": 4615.01,
       "low_date": "2026-11-26",
       "ma250": 5634.7788,
-      "drawdown": 25.2,
-      "up_from_low": 3.3,
-      "vs_ma250": -15.4,
-      "range_pos": 8.7,
+      "drawdown": 25.32,
+      "up_from_low": 3.14,
+      "vs_ma250": -15.53,
+      "range_pos": 8.2,
       "trig_list": [
         {
           "id": "4620",
@@ -86,7 +86,7 @@
         "hit": false,
         "dd_from_peak": 27.5
       },
-      "dist_to_next_pct": -3.09
+      "dist_to_next_pct": -2.94
     },
     "gold": {
       "key": "gold",
@@ -100,26 +100,26 @@
       "anchor_label": "央行11月扫货铁底锚 (735元/克)",
       "dca_text": "760–800元 震荡慢吸 · 等大档加仓",
       "note": "紧盯顶部美债10Y实际利率；实际利率拐头向下是黄金右侧主升发令枪",
-      "price": 778.25,
-      "chg_pct": -1.38,
-      "quote_time": "2026-12-22 15:29:59",
+      "price": 777.35,
+      "chg_pct": -0.08,
+      "quote_time": "2026-12-23 09:49:23",
       "ref": {
         "label": "伦敦金",
         "prefix": "$",
         "dec": 1,
-        "price": 3592.76,
-        "chg_pct": -0.72
+        "price": 3597.61,
+        "chg_pct": -0.05
       },
       "qdii_etf": null,
       "peak": 1243.02,
       "peak_date": "2026-01-29",
       "low": 757.35,
       "low_date": "2026-11-25",
-      "ma250": 961.2846,
-      "drawdown": 37.39,
-      "up_from_low": 2.76,
-      "vs_ma250": -19.04,
-      "range_pos": 4.3,
+      "ma250": 960.5858,
+      "drawdown": 37.46,
+      "up_from_low": 2.64,
+      "vs_ma250": -19.08,
+      "range_pos": 4.1,
       "trig_list": [
         {
           "id": "745",
@@ -159,7 +159,7 @@
         "hit": false,
         "dd_from_peak": 40.1
       },
-      "dist_to_next_pct": -4.27
+      "dist_to_next_pct": -4.16
     },
     "spx": {
       "key": "spx",
@@ -173,33 +173,33 @@
       "anchor_label": "250日最高点最大回撤锚",
       "dca_text": "震荡期小额定投标普等权重 · 大钱等坑",
       "note": "美联储高利率压制期暂无 Fed Put 托底，大钱深蹲等坑",
-      "price": 7349.1602,
-      "chg_pct": 0.66,
-      "quote_time": "2026-12-22 05:44:04",
+      "price": 7318.0698,
+      "chg_pct": -0.42,
+      "quote_time": "2026-12-23 05:37:03",
       "ref": {
         "label": "等权RSP",
         "prefix": "$",
         "dec": 2,
-        "price": 214.79,
-        "chg_pct": 0.26
+        "price": 214.52,
+        "chg_pct": -0.13
       },
       "qdii_etf": {
         "ticker": "513500",
         "price": 2.572,
         "nav": 2.3315,
         "nav_date": "2026-12-21",
-        "est_iopv": 2.3469,
-        "premium_pct": 9.59
+        "est_iopv": 2.3217,
+        "premium_pct": 10.78
       },
       "peak": 7818.93,
       "peak_date": "2026-10-06",
       "low": 6343.72,
       "low_date": "2026-03-30",
-      "ma250": 7286.4582,
-      "drawdown": 6.01,
-      "up_from_low": 15.85,
-      "vs_ma250": 0.86,
-      "range_pos": 68.2,
+      "ma250": 7288.0913,
+      "drawdown": 6.41,
+      "up_from_low": 15.36,
+      "vs_ma250": 0.41,
+      "range_pos": 66.0,
       "trig_list": [
         {
           "id": "dd15",
@@ -251,7 +251,7 @@
         "hit": false,
         "dd_from_peak": 15.0
       },
-      "dist_to_next_pct": -9.57
+      "dist_to_next_pct": -9.18
     },
     "ndx": {
       "key": "ndx",
@@ -265,33 +265,33 @@
       "anchor_label": "250日最高点最大回撤锚",
       "dca_text": "观望不追高 · 深蹲等科技泡沫出清",
       "note": "弹性为标普1.3–1.5倍，档位更深，绝不在高利率高位重仓追",
-      "price": 27897.9163,
-      "chg_pct": 0.26,
-      "quote_time": "2026-12-22 09:19:32",
+      "price": 27528.2557,
+      "chg_pct": -1.33,
+      "quote_time": "2026-12-23 06:30:00",
       "ref": {
         "label": "QQQ",
         "prefix": "$",
         "dec": 2,
-        "price": 677.99,
-        "chg_pct": 0.19
+        "price": 669.19,
+        "chg_pct": -1.3
       },
       "qdii_etf": {
         "ticker": "513100",
         "price": 2.21,
-        "nav": 1.858,
-        "nav_date": "2026-12-18",
-        "est_iopv": 1.8628,
-        "premium_pct": 18.64
+        "nav": 1.8633,
+        "nav_date": "2026-12-21",
+        "est_iopv": 1.8385,
+        "premium_pct": 20.21
       },
       "peak": 31224.69,
       "peak_date": "2026-10-06",
       "low": 22953.38,
       "low_date": "2026-03-30",
-      "ma250": 27662.6079,
-      "drawdown": 10.65,
-      "up_from_low": 21.54,
-      "vs_ma250": 0.85,
-      "range_pos": 59.8,
+      "ma250": 27670.3696,
+      "drawdown": 11.84,
+      "up_from_low": 19.93,
+      "vs_ma250": -0.51,
+      "range_pos": 55.3,
       "trig_list": [
         {
           "id": "dd22",
@@ -343,7 +343,7 @@
         "hit": false,
         "dd_from_peak": 22.0
       },
-      "dist_to_next_pct": -12.7
+      "dist_to_next_pct": -11.53
     },
     "div_low": {
       "key": "div_low",
@@ -357,9 +357,9 @@
       "anchor_label": "250日高点回撤 · 逢跌加速建仓",
       "dca_text": "分 3–6 个月慢节奏建底仓吃高股息",
       "note": "低利率环境下作为类固收压舱石，震荡市吃息抗跌",
-      "price": 1.237,
-      "chg_pct": 0.9,
-      "quote_time": "2026-12-22 15:34:59",
+      "price": 1.241,
+      "chg_pct": 0.32,
+      "quote_time": "2026-12-23 09:49:37",
       "ref": null,
       "qdii_etf": null,
       "peak": 1.271,
@@ -367,10 +367,10 @@
       "low": 1.067,
       "low_date": "2026-06-30",
       "ma250": 1.1845,
-      "drawdown": 2.68,
-      "up_from_low": 15.93,
-      "vs_ma250": 4.43,
-      "range_pos": 83.3,
+      "drawdown": 2.36,
+      "up_from_low": 16.31,
+      "vs_ma250": 4.77,
+      "range_pos": 85.3,
       "trig_list": [
         {
           "id": "dd8",
@@ -410,7 +410,7 @@
         "hit": false,
         "dd_from_peak": 8.0
       },
-      "dist_to_next_pct": -5.5
+      "dist_to_next_pct": -5.8
     },
     "div_100": {
       "key": "div_100",
@@ -424,9 +424,9 @@
       "anchor_label": "250日高点回撤 · 辅助对比标的",
       "dca_text": "与红利低波二选一或均衡建仓",
       "note": null,
-      "price": 1.068,
-      "chg_pct": 0.19,
-      "quote_time": "2026-12-22 15:35:00",
+      "price": 1.072,
+      "chg_pct": 0.37,
+      "quote_time": "2026-12-23 09:49:36",
       "ref": null,
       "qdii_etf": null,
       "peak": 1.089,
@@ -434,10 +434,10 @@
       "low": 0.926,
       "low_date": "2026-06-30",
       "ma250": 1.0205,
-      "drawdown": 1.93,
-      "up_from_low": 15.33,
-      "vs_ma250": 4.65,
-      "range_pos": 87.1,
+      "drawdown": 1.56,
+      "up_from_low": 15.77,
+      "vs_ma250": 5.05,
+      "range_pos": 89.6,
       "trig_list": [
         {
           "id": "dd8",
@@ -477,7 +477,7 @@
         "hit": false,
         "dd_from_peak": 8.0
       },
-      "dist_to_next_pct": -6.18
+      "dist_to_next_pct": -6.53
     },
     "res_metal": {
       "key": "res_metal",
@@ -491,9 +491,9 @@
       "anchor_label": "备战2030商品产能周期 · 铜/铝/AI电网",
       "dca_text": "观察池 · 等海外衰退砸坑再左侧切入",
       "note": "工业需求驱动，常与黄金在衰退期反向，衰退深坑是战略左侧买点",
-      "price": 1.359,
-      "chg_pct": -0.44,
-      "quote_time": "2026-12-22 15:34:59",
+      "price": 1.362,
+      "chg_pct": 0.22,
+      "quote_time": "2026-12-23 09:49:35",
       "ref": null,
       "qdii_etf": null,
       "peak": 2.541,
@@ -501,10 +501,10 @@
       "low": 1.248,
       "low_date": "2026-11-25",
       "ma250": 1.8374,
-      "drawdown": 46.52,
-      "up_from_low": 8.89,
-      "vs_ma250": -26.04,
-      "range_pos": 8.6,
+      "drawdown": 46.4,
+      "up_from_low": 9.13,
+      "vs_ma250": -25.87,
+      "range_pos": 8.8,
       "trig_list": [],
       "trig_hit": null,
       "next_trig": null,
@@ -522,9 +522,9 @@
       "anchor_label": "战略稀缺小金属 · 供给约束+机器人磁材",
       "dca_text": "观察池 · 盯紧前低支撑与年线距离",
       "note": "高波动战略资源，不追涨，仅在情绪冰点或右侧共振时关注",
-      "price": 1.385,
-      "chg_pct": 0.65,
-      "quote_time": "2026-12-22 15:34:59",
+      "price": 1.38,
+      "chg_pct": -0.36,
+      "quote_time": "2026-12-23 09:49:36",
       "ref": null,
       "qdii_etf": null,
       "peak": 2.307,
@@ -532,10 +532,10 @@
       "low": 1.224,
       "low_date": "2026-11-26",
       "ma250": 1.7912,
-      "drawdown": 39.97,
-      "up_from_low": 13.15,
-      "vs_ma250": -22.68,
-      "range_pos": 14.9,
+      "drawdown": 40.18,
+      "up_from_low": 12.75,
+      "vs_ma250": -22.96,
+      "range_pos": 14.4,
       "trig_list": [],
       "trig_hit": null,
       "next_trig": null,
@@ -543,67 +543,67 @@
     }
   },
   "national_team": {
-    "is_trading": false,
-    "tot_amt_yi": 311.6,
-    "tot_est_yi": 311.6,
+    "is_trading": true,
+    "tot_amt_yi": 11.9,
+    "tot_est_yi": 150.6,
     "tot_avg20_yi": 162.8,
-    "tot_ratio": 1.91,
-    "status": "support",
-    "label": "疑似国家队放量托底",
+    "tot_ratio": 0.92,
+    "status": "calm",
+    "label": "盘中平稳",
     "pos": {
       "etf_count": 18,
-      "latest_date": "2026-12-18",
-      "latest_mv": 8921.0,
+      "latest_date": "2026-12-21",
+      "latest_mv": 9083.0,
       "peak_mv": 15048.0,
       "peak_date": "2026-01-12",
       "trough_mv": 409.0,
       "trough_date": "2026-07-03",
-      "pos_pct": 59.3,
-      "remain_yi": 6127.0,
+      "pos_pct": 60.4,
+      "remain_yi": 5965.0,
       "cost_cap_yi": 10500.0,
-      "cost_pct": 85.1,
-      "cost_remain_yi": 1560.0,
-      "main_months": 2.6,
-      "flow_1d": 146.7,
-      "flow_5d": 465.0,
-      "flow_20d": 2006.2,
-      "flow_round": 8940.0,
+      "cost_pct": 86.3,
+      "cost_remain_yi": 1435.0,
+      "main_months": 2.7,
+      "flow_1d": 125.5,
+      "flow_5d": 562.2,
+      "flow_20d": 1997.2,
+      "flow_round": 9065.0,
       "sectors": [
         {
           "name": "沪深300",
-          "mv": 4370.0,
-          "flow5": 150.0,
-          "flow20": 669.9
+          "mv": 4404.0,
+          "flow5": 186.1,
+          "flow20": 671.2
         },
         {
           "name": "创业板指",
-          "mv": 1503.0,
-          "flow5": 38.1,
-          "flow20": 279.3
+          "mv": 1510.0,
+          "flow5": 8.4,
+          "flow20": 251.6
         },
         {
           "name": "中证1000",
-          "mv": 985.0,
-          "flow5": 56.6,
-          "flow20": 354.0
+          "mv": 1044.0,
+          "flow5": 108.7,
+          "flow20": 346.5
         },
         {
           "name": "中证500",
-          "mv": 852.0,
-          "flow5": 69.2,
-          "flow20": 272.5
+          "mv": 906.0,
+          "flow5": 124.9,
+          "flow20": 288.8
         },
         {
           "name": "科创50",
-          "mv": 820.0,
-          "flow5": 147.8,
-          "flow20": 400.4
+          "mv": 818.0,
+          "flow5": 116.2,
+          "flow20": 403.6
         },
         {
           "name": "上证50/180",
-          "mv": 391.0,
-          "flow5": 3.2,
-          "flow20": 30.0
+          "mv": 401.0,
+          "flow5": 17.8,
+          "flow20": 35.5
         }
       ],
       "curve": [
@@ -928,8 +928,8 @@
           "v": 8807.0
         },
         {
-          "d": "2026-12-18",
-          "v": 8921.0
+          "d": "2026-12-21",
+          "v": 9083.0
         }
       ],
       "status": "buy",
@@ -938,45 +938,45 @@
   },
   "sentiment": {
     "cn_fg": {
-      "value": 36.41,
+      "value": 30.08,
       "desc": "中立",
       "color": "#f4c430",
-      "date": "2026-12-21",
+      "date": "2026-12-22",
       "changes": {
-        "one_day": 31.53,
+        "one_day": 36.41,
         "one_month": 4.93,
-        "one_week": 33.34,
-        "one_year": 57.43
+        "one_week": 34.05,
+        "one_year": 63.55
       },
       "deltas": {
-        "one_day": 4.88,
-        "one_month": 31.48,
-        "one_week": 3.07,
-        "one_year": -21.03
+        "one_day": -6.33,
+        "one_month": 25.15,
+        "one_week": -3.97,
+        "one_year": -33.47
       },
       "factors": [
         {
           "key": "volatility",
           "label": "50ETF波指",
-          "value": 12.65,
+          "value": 12.36,
           "unit": "%"
         },
         {
           "key": "bx",
           "label": "股债回报差",
-          "value": 0.28,
+          "value": -0.7,
           "unit": "%"
         },
         {
           "key": "premium",
           "label": "300升贴水",
-          "value": -9.54,
+          "value": -9.17,
           "unit": "%"
         },
         {
           "key": "strength",
           "label": "新高占比",
-          "value": 0.43,
+          "value": 0.41,
           "unit": "%"
         }
       ],
@@ -984,10 +984,10 @@
       "tip": "情绪偏冷，拿稳底仓，跌向 4620/4330 果断跟国家队"
     },
     "us_vix": {
-      "value": 17.52,
-      "chg": 0.53,
-      "chg_pct": 3.12,
-      "quote_time": "2026-12-22 17:32:01",
+      "value": 17.34,
+      "chg": 0.35,
+      "chg_pct": 2.06,
+      "quote_time": "2026-12-23 05:15:01",
       "high250": 35.89,
       "high250_date": "2026-11-20",
       "low250": 14.21,
@@ -997,14 +997,14 @@
       "label": "常态震荡",
       "tip": "情绪中性，维持标普等权定投、大仓位继续等坑",
       "cnn_fg": {
-        "value": 54.0,
-        "desc": "中立",
+        "value": 44.0,
+        "desc": "恐惧",
         "color": "#1890FF",
-        "date": "2026-12-21",
+        "date": "2026-12-22",
         "changes": {
-          "one_day": 44,
+          "one_day": 43,
           "one_month": 15,
-          "one_week": 26,
+          "one_week": 24,
           "one_year": 55
         }
       }
@@ -1012,15 +1012,15 @@
   },
   "macro": {
     "us10y": 5.02,
-    "us10y_bp": 4.0,
-    "us_real": 2.87,
-    "cn10y": 1.51,
-    "cn10y_bp": 1.0,
-    "bonds_date": "2026-12-21",
-    "dxy": 106.07,
-    "dxy_chg": -0.1,
-    "usdcnh": 6.7099,
-    "usdcnh_chg": 0.01,
+    "us10y_bp": 0.0,
+    "us_real": 2.86,
+    "cn10y": 1.52,
+    "cn10y_bp": 0.6,
+    "bonds_date": "2026-12-22",
+    "dxy": 106.17,
+    "dxy_chg": 0.04,
+    "usdcnh": 6.7107,
+    "usdcnh_chg": 0.02,
     "eb_temp": {
       "name": "中证800",
       "score": 12,
