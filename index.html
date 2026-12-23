@@ -2,50 +2,68 @@
 <html lang="zh-CN">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>周期资产监控 · Cycle Monitor</title>
 <script src="https://cdn.tailwindcss.com"></script>
 <style>
+  html, body { overflow-x: hidden; -webkit-text-size-adjust: 100%; }
   body { font-family: -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Helvetica Neue', sans-serif; }
   .pulse-red { animation: pulse-r 1.4s ease-in-out infinite; }
   @keyframes pulse-r { 0%,100%{opacity:1} 50%{opacity:.45} }
   details > summary { cursor:pointer; user-select:none; list-style:none; }
   details > summary::-webkit-details-marker { display:none; }
-  .tag { display:inline-block; padding:2px 7px; border-radius:6px; font-size:11px; font-weight:700; letter-spacing:.2px; }
+  .tag { display:inline-block; padding:2px 7px; border-radius:6px; font-size:11px; font-weight:700; letter-spacing:.2px; white-space:nowrap; }
   .card { background:#fff; border:1px solid #e5e7eb; border-radius:14px; padding:16px 18px; box-shadow:0 1px 3px rgba(0,0,0,.05); }
+
+  /* ── 容器 & 顶部栏 ── */
+  .page-wrap { max-width:1120px; margin:0 auto; padding:0 16px calc(40px + env(safe-area-inset-bottom, 0px)); }
+  .app-hdr { position:sticky; top:0; z-index:20; background:rgba(255,255,255,.96);
+             -webkit-backdrop-filter:blur(10px); backdrop-filter:blur(10px);
+             border-bottom:1px solid #e2e8f0; box-shadow:0 1px 2px rgba(15,23,42,.04); }
+  .app-hdr-in { max-width:1120px; margin:0 auto; padding:10px 16px;
+                display:flex; align-items:center; justify-content:space-between; gap:8px 12px; flex-wrap:wrap; }
+  .hdr-left { display:flex; align-items:center; gap:8px; flex-wrap:wrap; min-width:0; }
+  .hdr-right { display:flex; align-items:center; gap:8px; flex-shrink:0; }
+  .cycle-strip-mob { display:none; }
 
   /* ── 响应式网格 ── */
   .grid-2 { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:14px; }
   .grid-nt-main { display:grid; grid-template-columns:1.15fr 1fr; gap:18px; align-items:center; }
   .grid-nt-4 { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:8px; }
   .grid-nt-6 { display:grid; grid-template-columns:repeat(6,minmax(0,1fr)); gap:8px; }
-  @media (max-width: 768px) {
-    .grid-2 { grid-template-columns:1fr; gap:12px; }
-    .grid-nt-main { grid-template-columns:1fr; gap:12px; }
-    .grid-nt-4 { grid-template-columns:repeat(2,minmax(0,1fr)); }
-    .grid-nt-6 { grid-template-columns:repeat(2,minmax(0,1fr)); }
-  }
+
+  /* ── 宏观胶囊条 ── */
+  .macro-grid { display:flex; flex-wrap:wrap; align-items:center; gap:8px; }
+  .macro-pill { display:flex; align-items:center; gap:5px; background:#fff; border:1px solid #e2e8f0;
+                border-radius:10px; padding:5px 10px; font-size:11.5px; white-space:nowrap; font-variant-numeric:tabular-nums; }
+  .nt-sec-box { background:#f8fafc; border:1px solid #edf2f7; border-radius:10px; padding:7px 9px; font-variant-numeric:tabular-nums; min-width:0; }
 
   /* ── 资产卡片 ── */
   .fund-card { background:#fff; border:1px solid #e7ecf2; border-radius:16px;
-               padding:15px 16px 12px; box-shadow:0 1px 2px rgba(15,23,42,.05); min-width:0; }
+               padding:15px 16px 12px; box-shadow:0 1px 2px rgba(15,23,42,.05); min-width:0; overflow:hidden; }
   .fund-card.alert { border-color:#fdba74; background:linear-gradient(180deg,#fff7ed,#fff);
                      box-shadow:0 0 0 3px rgba(251,146,60,.14); }
   .fund-card.watch { background:#fcfdff; border-style:dashed; border-color:#cbd5e1; }
-  .fc-name  { font-size:15.5px; font-weight:700; color:#0f172a; }
-  .fc-sub   { font-size:11px; color:#94a3b8; margin-top:2px; }
+  .fc-head  { display:flex; justify-content:space-between; align-items:flex-start; gap:8px; }
+  .fc-title-box { min-width:0; flex:1; }
+  .fc-right-box { display:flex; flex-direction:column; align-items:flex-end; gap:4px; flex-shrink:0; }
+  .fc-name  { font-size:15.5px; font-weight:700; color:#0f172a; line-height:1.3; }
+  .fc-sub   { font-size:11px; color:#94a3b8; margin-top:2px; line-height:1.35; }
   .fc-ref   { font-size:10.5px; font-weight:600; color:#475569; background:#f1f5f9;
-              padding:2px 7px; border-radius:6px; white-space:nowrap; }
+              padding:2px 7px; border-radius:6px; white-space:nowrap; flex-shrink:0; }
+  .fc-qdii-mob { display:none; }
+  .fc-price-row { display:flex; align-items:baseline; gap:8px; margin-top:9px; flex-wrap:wrap; }
+  .fc-anchor { font-size:11px; color:#94a3b8; margin-left:auto; }
   .fc-price { font-size:20px; font-weight:800; color:#0f172a; font-variant-numeric:tabular-nums; letter-spacing:-0.4px; }
   .fc-unit  { font-size:11px; color:#64748b; font-weight:600; margin-left:2px; }
-  .fc-chg   { font-size:11px; font-weight:700; padding:2px 8px; border-radius:999px; font-variant-numeric:tabular-nums; }
+  .fc-chg   { font-size:11px; font-weight:700; padding:2px 8px; border-radius:999px; font-variant-numeric:tabular-nums; white-space:nowrap; }
   .fc-chg.up   { color:#dc2626; background:#fef2f2; }
   .fc-chg.down { color:#16a34a; background:#f0fdf4; }
   .fc-chg.flat { color:#94a3b8; background:#f8fafc; }
-  .fc-foot  { display:flex; justify-content:space-between; align-items:center;
+  .fc-foot  { display:flex; justify-content:space-between; align-items:flex-start;
               margin-top:11px; padding-top:9px; border-top:1px dashed #edf1f6; gap:8px; }
-  .fc-act   { font-size:12px; font-weight:600; }
-  .fc-time  { font-size:10.5px; color:#cbd5e1; font-variant-numeric:tabular-nums; white-space:nowrap; }
+  .fc-act   { font-size:12px; font-weight:600; min-width:0; flex:1; line-height:1.4; }
+  .fc-time  { font-size:10.5px; color:#cbd5e1; font-variant-numeric:tabular-nums; white-space:nowrap; flex-shrink:0; padding-top:1px; }
 
   /* ── 分段进度条 ── */
   .sb-wrap  { margin-top:14px; }
@@ -58,104 +76,177 @@
               background:var(--chip,#1e293b); box-shadow:0 1px 3px rgba(15,23,42,.22); }
   .sb-chip::after { content:''; position:absolute; top:100%; left:50%; transform:translateX(-50%);
               border:4px solid transparent; border-top-color:var(--chip,#1e293b); }
-  .sb-labels{ position:relative; height:16px; margin-top:3px; }
+  .sb-labels{ position:relative; height:17px; margin-top:4px; }
   .sb-lab   { position:absolute; transform:translateX(-50%); font-size:10px; color:#94a3b8;
               white-space:nowrap; font-variant-numeric:tabular-nums; }
 
-  /* ── 宏观胶囊 & 国家队子盒 ── */
-  .macro-pill { display:flex; align-items:center; gap:5px; background:#fff; border:1px solid #e2e8f0;
-                border-radius:10px; padding:5px 10px; font-size:11.5px; white-space:nowrap; font-variant-numeric:tabular-nums; }
-  .nt-sec-box { background:#f8fafc; border:1px solid #edf2f7; border-radius:10px; padding:7px 9px; font-variant-numeric:tabular-nums; }
+  /* ── 国家队头部 ── */
+  .nt-top-row { display:flex; align-items:baseline; gap:8px; flex-wrap:wrap; }
+  .nt-tags-row { display:inline-flex; align-items:center; gap:6px; flex-wrap:wrap; order:2; }
+  .nt-date-txt { font-size:11px; color:#94a3b8; margin-left:auto; white-space:nowrap; order:3; }
+
+  /* ── 平板及以下 ── */
+  @media (max-width: 768px) {
+    .grid-2 { grid-template-columns:1fr; gap:12px; }
+    .grid-nt-main { grid-template-columns:1fr; gap:12px; }
+    .grid-nt-4 { grid-template-columns:repeat(2,minmax(0,1fr)); gap:7px; }
+    .grid-nt-6 { grid-template-columns:repeat(2,minmax(0,1fr)); gap:7px; }
+  }
+
+  /* ── iPhone 窄屏专项优化 (< 640px) ── */
+  @media (max-width: 639.98px) {
+    .page-wrap { padding:0 12px calc(32px + env(safe-area-inset-bottom, 0px)); }
+    .card { padding:13px 13px; border-radius:13px; }
+    .fund-card { padding:13px 13px 11px; border-radius:14px; }
+
+    /* 精简吸顶顶栏为紧凑两行（不遮挡屏幕） */
+    .app-hdr-in { padding:8px 12px; gap:5px 8px; }
+    .hdr-desk-only { display:none !important; }
+    .hdr-left { width:100%; justify-content:space-between; gap:6px; }
+    .hdr-meta-row { width:100%; display:flex; align-items:center; justify-content:space-between; gap:6px; font-size:11px; }
+    .hdr-right { position:static; }
+    .cycle-strip-mob { display:flex; align-items:center; justify-content:space-between; gap:6px; flex-wrap:wrap;
+                       margin-top:10px; padding:7px 11px; background:#eef2ff; border:1px solid #e0e7ff;
+                       border-radius:11px; font-size:11px; color:#4338ca; font-weight:600; }
+
+    /* 宏观胶囊改为工整 2 列网格（第5项占满一行） */
+    .macro-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:6px; }
+    .macro-pill { width:100%; padding:6px 9px; font-size:11px; white-space:normal; flex-wrap:wrap;
+                  justify-content:flex-start; gap:2px 5px; line-height:1.35; }
+    .macro-pill.macro-wide { grid-column:1 / -1; }
+
+    /* 卡片顶部：QDII 溢价胶囊移到副标题下方，绝不挤压标题 */
+    .fc-qdii-desk { display:none !important; }
+    .fc-qdii-mob { display:inline-flex; margin-top:6px; }
+    .fc-name { font-size:15px; }
+    .fc-price { font-size:19px; }
+    .fc-anchor { width:100%; margin-left:0; margin-top:2px; font-size:10.5px; }
+
+    /* 进度条刻度防重叠 */
+    .sb-chip { font-size:10.5px; padding:2px 7px; }
+    .sb-lab { font-size:9.5px; }
+    .sb-lab-desk { display:none !important; }
+    .vix-extra { display:none !important; }
+
+    /* 国家队看板窄屏防拥挤 */
+    .nt-top-row { gap:4px 8px; }
+    .nt-date-txt { order:2; }
+    .nt-tags-row { width:100%; margin-top:2px; order:3; }
+    .nt-sec-box { padding:7px 8px; }
+  }
 </style>
 </head>
 <body class="bg-slate-50 text-slate-800 min-h-screen">
 
-<!-- ─── Header ─── -->
-<div class="border-b border-slate-200 px-4 py-3 flex items-center justify-between sticky top-0 bg-white/95 backdrop-blur z-10 shadow-sm gap-2 flex-wrap">
-  <div class="flex items-center gap-2.5 flex-wrap">
-    <span class="font-bold text-slate-800 text-sm">周期资产监控</span>
-    <span class="text-[11px] font-medium text-slate-500">基于周金涛康波周期理念</span>
-    <span id="cycle-badge" class="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-100"></span>
-    <span id="src-badge" class="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-slate-100 text-slate-500">连接中…</span>
-    <span class="text-slate-400 text-xs" id="hdr-time">加载中…</span>
-  </div>
-  <div class="flex gap-2 items-center">
-    <button onclick="loadData(true)" class="text-xs px-3 py-1.5 bg-slate-100 hover:bg-slate-200 rounded-lg text-slate-700 font-medium transition cursor-pointer">↻ 实时刷新</button>
-    <a href="https://github.com/inaquiwxt-gmail/asset-monitor/actions/workflows/update.yml" target="_blank" rel="noopener"
-       class="text-xs px-2.5 py-1.5 bg-slate-50 hover:bg-slate-100 border border-slate-200 rounded-lg text-slate-500 font-medium transition" title="静态兜底快照手动更新">备份快照 ↗</a>
-    <span id="spin" class="hidden text-xs text-amber-600 px-1 font-medium">同步中…</span>
+<!-- ─── Header（桌面单行 / 手机紧凑两行） ─── -->
+<div class="app-hdr">
+  <div class="app-hdr-in">
+    <div class="hdr-left">
+      <div class="flex items-center gap-2 min-w-0">
+        <span class="font-bold text-slate-800 text-sm whitespace-nowrap">周期资产监控</span>
+        <span class="hdr-desk-only text-[11px] font-medium text-slate-500 whitespace-nowrap">基于周金涛康波周期理念</span>
+        <span id="cycle-badge" class="hdr-desk-only text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-100 whitespace-nowrap"></span>
+      </div>
+      <!-- 手机端第一行右侧操作按钮 -->
+      <div class="flex sm:hidden items-center gap-1.5 flex-shrink-0">
+        <span id="spin-mob" class="hidden text-[11px] text-amber-600 font-medium">同步中…</span>
+        <button onclick="loadData(true)" class="text-[11px] px-2.5 py-1 bg-slate-100 active:bg-slate-200 rounded-lg text-slate-700 font-semibold transition cursor-pointer whitespace-nowrap">↻ 刷新</button>
+      </div>
+      <!-- 状态与时间行 -->
+      <div class="hdr-meta-row sm:contents">
+        <div class="flex items-center gap-1.5 min-w-0">
+          <span id="src-badge" class="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-slate-100 text-slate-500 whitespace-nowrap">连接中…</span>
+          <span class="text-slate-400 text-[11px] sm:text-xs truncate" id="hdr-time">加载中…</span>
+        </div>
+        <a href="https://github.com/inaquiwxt-gmail/asset-monitor/actions/workflows/update.yml" target="_blank" rel="noopener"
+           class="sm:hidden text-[10.5px] text-slate-400 underline whitespace-nowrap flex-shrink-0">备份↗</a>
+      </div>
+    </div>
+    <!-- 桌面端右侧按钮 -->
+    <div class="hdr-right hdr-desk-only">
+      <button onclick="loadData(true)" class="text-xs px-3 py-1.5 bg-slate-100 hover:bg-slate-200 rounded-lg text-slate-700 font-medium transition cursor-pointer">↻ 实时刷新</button>
+      <a href="https://github.com/inaquiwxt-gmail/asset-monitor/actions/workflows/update.yml" target="_blank" rel="noopener"
+         class="text-xs px-2.5 py-1.5 bg-slate-50 hover:bg-slate-100 border border-slate-200 rounded-lg text-slate-500 font-medium transition" title="静态兜底快照手动更新">备份快照 ↗</a>
+      <span id="spin" class="hidden text-xs text-amber-600 px-1 font-medium">同步中…</span>
+    </div>
   </div>
 </div>
 
-<div style="max-width:1120px;margin:0 auto;padding-bottom:40px">
+<div class="page-wrap">
+
+<!-- ─── 手机端非吸顶周期标语条 ─── -->
+<div class="cycle-strip-mob">
+  <span>周金涛康波周期</span>
+  <span id="cycle-badge-mob" class="text-indigo-600 font-bold"></span>
+</div>
 
 <!-- ─── 全球宏观总阀门条 ─── -->
-<div id="macro-bar" class="mx-4 mt-3.5 flex flex-wrap items-center gap-2"></div>
+<div id="macro-bar" class="macro-grid mt-3"></div>
 
 <!-- ─── Verdict Banner ─── -->
-<div id="verdict" class="mx-4 mt-3 rounded-2xl p-4 text-center bg-white border border-slate-200 text-slate-400">正在加载最新快照…</div>
+<div id="verdict" class="mt-3 rounded-2xl p-3.5 sm:p-4 text-center bg-white border border-slate-200 text-slate-400 text-sm">正在加载最新快照…</div>
 
 <!-- ─── 国家队仓位追踪看板（18只核心宽基ETF） ─── -->
-<div class="mx-4 mt-4">
-  <div class="flex items-center justify-between mb-2 px-1 flex-wrap gap-2">
+<div class="mt-4">
+  <div class="flex items-center justify-between mb-2 px-0.5 flex-wrap gap-1.5">
     <div class="flex items-center gap-2 flex-wrap">
-      <h2 class="text-slate-500 text-xs font-bold tracking-wider uppercase">国家队仓位追踪 · 18只核心宽基ETF</h2>
+      <h2 class="text-slate-500 text-xs font-bold tracking-wider uppercase">国家队仓位追踪 · 18只宽基ETF</h2>
       <span id="nt-badge" class="tag"></span>
     </div>
-    <span id="nt-live-badge" class="text-xs font-medium"></span>
+    <span id="nt-live-badge" class="text-[11px] sm:text-xs font-medium"></span>
   </div>
   <div id="nt-panel" class="fund-card"></div>
 </div>
 
 <!-- ─── 核心加仓监控 ─── -->
-<div class="mx-4 mt-5">
-  <div class="flex items-center justify-between mb-2 px-1 flex-wrap gap-1">
-    <h2 class="text-slate-500 text-xs font-bold tracking-wider uppercase">核心加仓监控（A500政策底 / 黄金央行底 / 美股250日回撤）</h2>
+<div class="mt-5">
+  <div class="flex items-center justify-between mb-2 px-0.5 flex-wrap gap-1">
+    <h2 class="text-slate-500 text-xs font-bold tracking-wider uppercase">核心加仓监控（A500 / 黄金 / 美股）</h2>
     <span class="text-[11px] text-slate-400">脱敏版 · 仅提示加仓档位与权重比例</span>
   </div>
   <div id="core-cards" class="grid-2"></div>
 </div>
 
 <!-- ─── 市场情绪温度计 ─── -->
-<div class="mx-4 mt-4">
-  <div class="flex items-center justify-between mb-2 px-1 flex-wrap gap-1">
-    <h2 class="text-slate-500 text-xs font-bold tracking-wider uppercase">市场情绪温度计 · A股韭圈儿恐贪 & 美股 VIX 恐慌指数</h2>
-    <span class="text-[11px] text-slate-400">辅助验证左侧买点 · 下单仍以点位/回撤档为准</span>
+<div class="mt-4">
+  <div class="flex items-center justify-between mb-2 px-0.5 flex-wrap gap-1">
+    <h2 class="text-slate-500 text-xs font-bold tracking-wider uppercase">市场情绪温度计 · 韭圈儿恐贪 &amp; VIX</h2>
+    <span class="text-[11px] text-slate-400">辅助验证买点 · 下单以点位/回撤为准</span>
   </div>
   <div id="sentiment-cards" class="grid-2"></div>
 </div>
 
 <!-- ─── 红利压舱池 ─── -->
-<div class="mx-4 mt-5">
-  <div class="flex items-center justify-between mb-2 px-1">
-    <h2 class="text-slate-500 text-xs font-bold tracking-wider uppercase">红利压舱池 · 低利率环境防守现金牛（分批建仓）</h2>
+<div class="mt-5">
+  <div class="flex items-center justify-between mb-2 px-0.5">
+    <h2 class="text-slate-500 text-xs font-bold tracking-wider uppercase">红利压舱池 · 低利率防守现金牛（分批建仓）</h2>
   </div>
   <div id="dividend-cards" class="grid-2"></div>
 </div>
 
 <!-- ─── 战略资源观察池 ─── -->
-<div class="mx-4 mt-5">
-  <div class="flex items-center justify-between mb-2 px-1">
-    <h2 class="text-slate-500 text-xs font-bold tracking-wider uppercase">战略资源观察池 · 备战 2030 商品产能周期（仅观察，不触发报警）</h2>
+<div class="mt-5">
+  <div class="flex items-center justify-between mb-2 px-0.5">
+    <h2 class="text-slate-500 text-xs font-bold tracking-wider uppercase">战略资源观察池 · 备战 2030 商品周期（仅观察）</h2>
   </div>
   <div id="resource-cards" class="grid-2"></div>
 </div>
 
 <!-- ─── 加仓档位明细 & 本地勾选记录 ─── -->
-<div class="mx-4 mt-5">
+<div class="mt-5">
   <details id="det-trig">
-    <summary class="text-slate-500 text-xs font-bold tracking-wider uppercase flex items-center gap-1.5 px-1">
-      <span class="text-slate-400">▶</span> 加仓档位明细 & 执行勾选（保存在本机浏览器）
+    <summary class="text-slate-500 text-xs font-bold tracking-wider uppercase flex items-center gap-1.5 px-0.5 py-1">
+      <span class="text-slate-400">▶</span> 加仓档位明细 &amp; 执行勾选（保存在本机浏览器）
     </summary>
     <div id="trig-panel" class="mt-2 card space-y-5"></div>
   </details>
 </div>
 
 <!-- ─── 周金涛周期铁律 ─── -->
-<div class="mx-4 mt-3">
+<div class="mt-3">
   <details>
-    <summary class="text-slate-500 text-xs font-bold tracking-wider uppercase flex items-center gap-1.5 px-1">
-      <span class="text-slate-400">▶</span> 周金涛周期铁律 & 操作纪律
+    <summary class="text-slate-500 text-xs font-bold tracking-wider uppercase flex items-center gap-1.5 px-0.5 py-1">
+      <span class="text-slate-400">▶</span> 周金涛周期铁律 &amp; 操作纪律
     </summary>
     <div class="mt-2 card text-slate-600 text-xs space-y-1.5 leading-relaxed">
       <div>· <b>大周期定位</b>：第五轮康波萧条尾声 → 2028–2030 第六波康波（AI/能源革命+新商品产能周期）前夜；中美周期错位，节奏必须分开。</div>
@@ -167,7 +258,7 @@
   </details>
 </div>
 
-<div class="mx-4 mt-6 text-center text-[11px] text-slate-400">
+<div class="mt-6 text-center text-[11px] text-slate-400 leading-relaxed">
   基于周金涛康波周期理念 · 行情由 api.inaqui.cn（Cloudflare Worker）实时聚合，打开即刷新、每 30 秒自动更新，不可达时自动降级静态快照 · 仅供个人周期观察参考
 </div>
 
@@ -227,7 +318,7 @@ function buildMacroBar(m) {
   if (m.eb_temp && m.eb_temp.score != null) {
     const eb = m.eb_temp;
     const good = eb.score <= 25;
-    pills.push(`<div class="macro-pill" style="${good?'border-color:#a7f3d0;background:#ecfdf5':''}"><span class="text-slate-400">股债性价比</span><b class="${good?'text-emerald-700':'text-slate-800'}">${eb.score}分·${eb.advice}</b><span class="text-[10.5px] text-emerald-600">(3年胜率 ${eb.prob_3y})</span></div>`);
+    pills.push(`<div class="macro-pill macro-wide" style="${good?'border-color:#a7f3d0;background:#ecfdf5':''}"><span class="text-slate-400">股债性价比</span><b class="${good?'text-emerald-700':'text-slate-800'}">${eb.score}分·${eb.advice}</b><span class="text-[10.5px] text-emerald-600">(3年胜率 ${eb.prob_3y})</span></div>`);
   }
   el.innerHTML = pills.join('');
 }
@@ -236,8 +327,8 @@ function buildMacroBar(m) {
 
 function buildNtSvg(curve, peakMv, peakDate, troughMv, troughDate, latestMv) {
   if (!curve || curve.length < 2) return '';
-  const W = 420, H = 114, padL = 8, padR = 10, padT = 18, padB = 18;
-  const maxV = Math.max(peakMv || 1, ...curve.map(p => p.v)) * 1.06;
+  const W = 420, H = 128, padL = 10, padR = 12, padT = 22, padB = 22;
+  const maxV = Math.max(peakMv || 1, ...curve.map(p => p.v)) * 1.08;
   const xOf = i => padL + (i / (curve.length - 1)) * (W - padL - padR);
   const yOf = v => padT + (1 - v / maxV) * (H - padT - padB);
 
@@ -255,8 +346,13 @@ function buildNtSvg(curve, peakMv, peakDate, troughMv, troughDate, latestMv) {
   const trX = xOf(trIdx), trY = yOf(curve[trIdx].v);
   const laX = xOf(lastIdx), laY = yOf(curve[lastIdx].v);
 
+  const pkAnchor = pkX > W * 0.62 ? 'end' : 'start';
+  const pkTxtX = pkAnchor === 'end' ? Math.max(120, pkX - 6) : Math.min(W - 135, pkX + 6);
+  const trAnchor = trX < W * 0.25 ? 'start' : trX > W * 0.75 ? 'end' : 'middle';
+  const trTxtX = trAnchor === 'start' ? Math.max(padL, trX) : trAnchor === 'end' ? Math.min(W - padR, trX) : trX;
+
   return `
-<svg viewBox="0 0 ${W} ${H}" style="width:100%;height:114px;display:block;overflow:visible">
+<svg viewBox="0 0 ${W} ${H}" style="width:100%;height:auto;display:block;overflow:hidden">
   <defs>
     <linearGradient id="ntGrad" x1="0" y1="0" x2="0" y2="1">
       <stop offset="0%" stop-color="#f59e0b" stop-opacity="0.28"/>
@@ -265,13 +361,13 @@ function buildNtSvg(curve, peakMv, peakDate, troughMv, troughDate, latestMv) {
   </defs>
   <line x1="${padL}" y1="${yOf(peakMv).toFixed(1)}" x2="${W-padR}" y2="${yOf(peakMv).toFixed(1)}" stroke="#e2e8f0" stroke-dasharray="3,3" stroke-width="1"/>
   <path d="${areaD}" fill="url(#ntGrad)"/>
-  <path d="${lineD}" fill="none" stroke="#d97706" stroke-width="2" stroke-linejoin="round"/>
-  <circle cx="${pkX.toFixed(1)}" cy="${pkY.toFixed(1)}" r="3" fill="#dc2626"/>
-  <text x="${Math.min(W-92, Math.max(padL, pkX+5)).toFixed(1)}" y="${Math.max(11, pkY-4).toFixed(1)}" font-size="9.5" fill="#dc2626" font-weight="700">峰值 ${(peakMv/10000).toFixed(2)}万亿 (${(peakDate||'').slice(5)})</text>
-  <circle cx="${trX.toFixed(1)}" cy="${trY.toFixed(1)}" r="3" fill="#64748b"/>
-  <text x="${Math.min(W-95, Math.max(padL, trX-30)).toFixed(1)}" y="${Math.min(H-4, trY+12).toFixed(1)}" font-size="9.5" fill="#64748b">低谷 ${Math.round(troughMv)}亿 (${(troughDate||'').slice(5)})</text>
-  <circle cx="${laX.toFixed(1)}" cy="${laY.toFixed(1)}" r="3.8" fill="#d97706" stroke="#fff" stroke-width="1.5"/>
-  <text x="${(laX-6).toFixed(1)}" y="${Math.max(12, laY-7).toFixed(1)}" text-anchor="end" font-size="10" fill="#b45309" font-weight="800">现 ${Math.round(latestMv)}亿</text>
+  <path d="${lineD}" fill="none" stroke="#d97706" stroke-width="2.2" stroke-linejoin="round"/>
+  <circle cx="${pkX.toFixed(1)}" cy="${pkY.toFixed(1)}" r="3.2" fill="#dc2626"/>
+  <text x="${pkTxtX.toFixed(1)}" y="${Math.max(13, pkY - 5).toFixed(1)}" text-anchor="${pkAnchor}" font-size="10.5" fill="#dc2626" font-weight="700">峰值 ${(peakMv/10000).toFixed(2)}万亿 (${(peakDate||'').slice(5)})</text>
+  <circle cx="${trX.toFixed(1)}" cy="${trY.toFixed(1)}" r="3.2" fill="#64748b"/>
+  <text x="${trTxtX.toFixed(1)}" y="${Math.min(H - 5, trY + 14).toFixed(1)}" text-anchor="${trAnchor}" font-size="10.5" fill="#64748b">低谷 ${Math.round(troughMv)}亿 (${(troughDate||'').slice(5)})</text>
+  <circle cx="${laX.toFixed(1)}" cy="${laY.toFixed(1)}" r="4" fill="#d97706" stroke="#fff" stroke-width="1.5"/>
+  <text x="${(laX - 6).toFixed(1)}" y="${Math.max(14, laY - 8).toFixed(1)}" text-anchor="end" font-size="11" fill="#b45309" font-weight="800">现 ${Math.round(latestMv)}亿</text>
 </svg>`;
 }
 
@@ -322,26 +418,28 @@ function buildNationalTeam(nt) {
     const f5Cls = s.flow5 > 0 ? 'text-red-600' : s.flow5 < 0 ? 'text-emerald-600' : 'text-slate-400';
     return `
 <div class="nt-sec-box">
-  <div class="flex items-center justify-between text-[11px]">
-    <span class="font-bold text-slate-700">${s.name}</span>
-    <span class="text-slate-500 font-semibold">${Math.round(s.mv)}亿</span>
+  <div class="flex items-center justify-between gap-1 text-[11px]">
+    <span class="font-bold text-slate-700 truncate">${s.name}</span>
+    <span class="text-slate-500 font-semibold whitespace-nowrap">${Math.round(s.mv)}亿</span>
   </div>
-  <div class="text-[10.5px] text-slate-400 mt-1 flex justify-between">
-    <span>5日 <b class="${f5Cls}">${s.flow5>=0?'+':''}${s.flow5.toFixed(0)}亿</b></span>
-    <span>20日 ${s.flow20>=0?'+':''}${s.flow20.toFixed(0)}亿</span>
+  <div class="text-[10.5px] text-slate-400 mt-1 flex flex-wrap justify-between gap-x-2 gap-y-0.5">
+    <span class="whitespace-nowrap">5日 <b class="${f5Cls}">${s.flow5>=0?'+':''}${s.flow5.toFixed(0)}亿</b></span>
+    <span class="whitespace-nowrap">20日 ${s.flow20>=0?'+':''}${s.flow20.toFixed(0)}亿</span>
   </div>
 </div>`;
   }).join('');
 
   panel.innerHTML = `
 <div class="grid-nt-main">
-  <div>
-    <div style="display:flex;align-items:baseline;gap:8px;flex-wrap:wrap">
+  <div class="min-w-0">
+    <div class="nt-top-row">
       <span class="text-xs text-slate-400 font-semibold">估算持仓</span>
       <span class="text-2xl font-extrabold text-slate-900" style="font-variant-numeric:tabular-nums">${Math.round(pos.latest_mv).toLocaleString()} <span class="text-xs font-semibold text-slate-500">亿</span></span>
-      <span class="tag bg-amber-50 text-amber-700 border border-amber-200" style="font-variant-numeric:tabular-nums">市值水位 ${pos.pos_pct.toFixed(1)}%</span>
-      ${costPct != null ? `<span class="tag bg-indigo-50 text-indigo-700 border border-indigo-200" style="font-variant-numeric:tabular-nums" title="对照2024–2025历史真金白银净投入上限约1.05万亿">本金进度 ${costPct.toFixed(0)}%</span>` : ''}
-      <span class="text-[11px] text-slate-400 ml-auto">截至 ${pos.latest_date}</span>
+      <span class="nt-date-txt">截至 ${pos.latest_date}</span>
+      <div class="nt-tags-row">
+        <span class="tag bg-amber-50 text-amber-700 border border-amber-200" style="font-variant-numeric:tabular-nums">市值水位 ${pos.pos_pct.toFixed(1)}%</span>
+        ${costPct != null ? `<span class="tag bg-indigo-50 text-indigo-700 border border-indigo-200" style="font-variant-numeric:tabular-nums" title="对照2024–2025历史真金白银净投入上限约1.05万亿">本金进度 ${costPct.toFixed(0)}%</span>` : ''}
+      </div>
     </div>
 
     <div style="margin-top:10px">
@@ -350,10 +448,10 @@ function buildNationalTeam(nt) {
         <div style="position:absolute;top:0;bottom:0;left:50%;width:1.5px;background:#fff"></div>
         <div style="position:absolute;top:0;bottom:0;left:80%;width:1.5px;background:#fff"></div>
       </div>
-      <div class="flex justify-between text-[10.5px] text-slate-400 mt-1 flex-wrap gap-1" style="font-variant-numeric:tabular-nums">
+      <div class="flex justify-between text-[10.5px] text-slate-400 mt-1 flex-wrap gap-x-2 gap-y-0.5" style="font-variant-numeric:tabular-nums">
         <span>低谷 ${Math.round(pos.trough_mv)}亿 (${pos.trough_date.slice(5)})</span>
-        <span>距历史本金上限(1.05万亿)还差 <b>约 ${Math.round(pos.cost_remain_yi || 0).toLocaleString()}亿</b></span>
-        <span>市值峰值 ${(pos.peak_mv/10000).toFixed(2)}万亿</span>
+        <span>距1.05万亿上限差 <b>约${Math.round(pos.cost_remain_yi || 0).toLocaleString()}亿</b></span>
+        <span>峰值 ${(pos.peak_mv/10000).toFixed(2)}万亿</span>
       </div>
     </div>
 
@@ -394,14 +492,13 @@ function buildSegBar(a) {
     if (a.range_pos == null) return '<div style="height:44px"></div>';
     const pct = a.range_pos;
     const clr = pct <= 25 ? '#10b981' : pct <= 60 ? '#64748b' : '#f59e0b';
-    const chipPct = Math.max(10, Math.min(90, pct));
     return `
 <div class="sb-wrap">
   <div class="sb-row">
     <div class="sb-track" style="background:linear-gradient(90deg,#dcfce7 0%,#f1f5f9 50%,#fef3c7 100%)">
       <div style="position:absolute;top:0;bottom:0;left:0;width:${pct}%;background:${clr};opacity:.85;border-radius:5px"></div>
     </div>
-    <div class="sb-chip" style="left:${chipPct}%;--chip:${clr}">250日分位 ${pct.toFixed(0)}%</div>
+    <div class="sb-chip" style="left:clamp(46px, ${pct}%, calc(100% - 46px));--chip:${clr}">250日分位 ${pct.toFixed(0)}%</div>
   </div>
   <div class="sb-labels">
     <span class="sb-lab" style="left:0;transform:none">低 ${a.prefix}${fmt(a.low,a.dec)}</span>
@@ -431,13 +528,12 @@ function buildSegBar(a) {
     }
     const curPct = toPct(a.price);
     const fill = `<div style="position:absolute;top:0;bottom:0;left:0;width:${curPct}%;background:${fillClr};border-radius:5px"></div>`;
-    let ticks = '', labels = `<span class="sb-lab" style="left:0;transform:none;color:#cbd5e1">目标档</span>`;
+    let ticks = '', labels = `<span class="sb-lab sb-lab-desk" style="left:0;transform:none;color:#cbd5e1">目标档</span>`;
     trigs.forEach(t => {
       const p = toPct(t.target_price);
       ticks += `<div style="position:absolute;top:0;bottom:0;left:${p}%;width:2px;background:#fff;transform:translateX(-50%)"></div>`;
       labels += `<span class="sb-lab" style="left:${p}%">${t.target_price}</span>`;
     });
-    const chipPct = Math.max(10, Math.min(90, curPct));
     const chipText = a.dist_to_next_pct != null && zone === 0
       ? `距首档 ${a.dist_to_next_pct.toFixed(1)}%`
       : `≤ ${trigs[Math.max(0, zone-1)].target_price} 触发`;
@@ -445,7 +541,7 @@ function buildSegBar(a) {
 <div class="sb-wrap">
   <div class="sb-row">
     <div class="sb-track">${segs}${fill}${ticks}</div>
-    <div class="sb-chip" style="left:${chipPct}%;--chip:${fillClr}">${chipText}</div>
+    <div class="sb-chip" style="left:clamp(46px, ${curPct}%, calc(100% - 46px));--chip:${fillClr}">${chipText}</div>
   </div>
   <div class="sb-labels">${labels}</div>
 </div>`;
@@ -466,18 +562,17 @@ function buildSegBar(a) {
   }
   const fillPct = Math.min(ddShow / maxDd * 100, 100);
   const fill = `<div style="position:absolute;top:0;bottom:0;left:0;width:${fillPct}%;background:${fillClr};border-radius:5px"></div>`;
-  let ticks = '', labels = `<span class="sb-lab" style="left:0;transform:none;color:#cbd5e1">250日回撤</span>`;
+  let ticks = '', labels = `<span class="sb-lab sb-lab-desk" style="left:0;transform:none;color:#cbd5e1">250日回撤</span>`;
   trigs.forEach(t => {
     const p = t.dd * 100 / maxDd * 100;
     ticks += `<div style="position:absolute;top:0;bottom:0;left:${p}%;width:2px;background:#fff;transform:translateX(-50%)"></div>`;
     labels += `<span class="sb-lab" style="left:${p}%">-${Math.round(t.dd*100)}%</span>`;
   });
-  const chipPct = Math.max(8, Math.min(92, fillPct));
   return `
 <div class="sb-wrap">
   <div class="sb-row">
     <div class="sb-track">${segs}${fill}${ticks}</div>
-    <div class="sb-chip" style="left:${chipPct}%;--chip:${fillClr}">-${ddShow.toFixed(2)}%</div>
+    <div class="sb-chip" style="left:clamp(38px, ${fillPct}%, calc(100% - 38px));--chip:${fillClr}">-${ddShow.toFixed(2)}%</div>
   </div>
   <div class="sb-labels">${labels}</div>
 </div>`;
@@ -526,32 +621,37 @@ function buildCard(a, execMap) {
   }
 
   let qdiiHtml = '';
+  let qdiiMobHtml = '';
   if (a.qdii_etf && a.qdii_etf.premium_pct != null) {
     const p = a.qdii_etf.premium_pct;
     const pCls = p > 3 ? 'bg-red-50 text-red-600 border-red-200'
                : p > 1.5 ? 'bg-amber-50 text-amber-700 border-amber-200'
                : 'bg-emerald-50 text-emerald-700 border-emerald-200';
     const pTip = p > 3 ? '高溢价慎买' : p > 1.5 ? '略溢价' : '溢价友好';
-    qdiiHtml = `<span class="text-[10.5px] font-semibold px-2 py-0.5 rounded-md border ${pCls}" style="font-variant-numeric:tabular-nums" title="场内现价 ¥${fmt(a.qdii_etf.price,3)} vs 估算净值 ¥${fmt(a.qdii_etf.est_iopv,3)}（净值日 ${a.qdii_etf.nav_date}）">场内${a.qdii_etf.ticker} 溢价 ${p>=0?'+':''}${p.toFixed(1)}% · ${pTip}</span>`;
+    const titleAttr = `场内现价 ¥${fmt(a.qdii_etf.price,3)} vs 估算净值 ¥${fmt(a.qdii_etf.est_iopv,3)}（净值日 ${a.qdii_etf.nav_date}）`;
+    const innerTxt = `场内${a.qdii_etf.ticker} 溢价 ${p>=0?'+':''}${p.toFixed(1)}% · ${pTip}`;
+    qdiiHtml = `<span class="fc-qdii-desk text-[10.5px] font-semibold px-2 py-0.5 rounded-md border ${pCls}" style="font-variant-numeric:tabular-nums" title="${titleAttr}">${innerTxt}</span>`;
+    qdiiMobHtml = `<span class="fc-qdii-mob text-[10.5px] font-semibold px-2 py-0.5 rounded-md border ${pCls}" style="font-variant-numeric:tabular-nums" title="${titleAttr}">${innerTxt}</span>`;
   }
 
   return `
 <div class="fund-card${isAlert ? ' alert' : ''}${a.mode === 'watch' ? ' watch' : ''}">
-  <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px">
-    <div>
+  <div class="fc-head">
+    <div class="fc-title-box">
       <div class="fc-name">${a.name}</div>
       <div class="fc-sub">${a.subtitle}</div>
     </div>
-    <div style="display:flex;flex-direction:column;align-items:flex-end;gap:4px">
+    <div class="fc-right-box">
       ${refHtml}
       ${qdiiHtml}
     </div>
   </div>
+  ${qdiiMobHtml}
 
-  <div style="display:flex;align-items:baseline;gap:8px;margin-top:9px;flex-wrap:wrap">
+  <div class="fc-price-row">
     <span class="fc-price">${a.prefix}${fmt(a.price, a.dec)}<span class="fc-unit">${a.unit}</span></span>
     <span class="fc-chg ${chgCls}">${arrow}${Math.abs(chg||0).toFixed(2)}%</span>
-    <span class="text-[11px] text-slate-400 ml-auto">${a.anchor_label}</span>
+    <span class="fc-anchor">${a.anchor_label}</span>
   </div>
 
   ${badgeHtml ? `<div style="margin-top:7px;display:flex;align-items:center;gap:8px;flex-wrap:wrap">${badgeHtml}</div>` : ''}
@@ -595,17 +695,17 @@ function buildSentiment(sent) {
     const factorsHtml = (cn.factors || []).map(f => `<span>${f.label} <b>${f.value}${f.unit}</b></span>`).join('');
     cnHtml = `
 <div class="fund-card" style="${isFear ? 'border-color:#34d399;background:linear-gradient(180deg,#ecfdf5,#fff);box-shadow:0 0 0 3px rgba(16,185,129,.12)' : isGreed ? 'border-color:#fca5a5;background:linear-gradient(180deg,#fef2f2,#fff)' : ''}">
-  <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px">
-    <div>
+  <div class="fc-head">
+    <div class="fc-title-box">
       <div class="fc-name">A股 · 韭圈儿恐贪指数</div>
       <div class="fc-sub">数据源 funddb.cn · 日频综合情绪（0=极恐 · 100=极贪）</div>
     </div>
-    <span class="tag" style="background:${chipClr}1a;color:${chipClr};border:1px solid ${chipClr}44">${cn.desc || '情绪'}</span>
+    <span class="tag flex-shrink-0" style="background:${chipClr}1a;color:${chipClr};border:1px solid ${chipClr}44">${cn.desc || '情绪'}</span>
   </div>
-  <div style="display:flex;align-items:baseline;gap:8px;margin-top:9px;flex-wrap:wrap">
+  <div class="fc-price-row">
     <span class="fc-price">${fmt(val, 2)}<span class="fc-unit">/ 100</span></span>
     ${d1Html}
-    <span class="text-[11px] text-slate-400 ml-auto">更新 ${cn.date || ''}</span>
+    <span class="fc-anchor">更新 ${cn.date || ''}</span>
   </div>
   <div class="sb-wrap">
     <div class="sb-row">
@@ -621,7 +721,7 @@ function buildSentiment(sent) {
         <div style="position:absolute;top:0;bottom:0;left:60%;width:2px;background:#fff"></div>
         <div style="position:absolute;top:0;bottom:0;left:75%;width:2px;background:#fff"></div>
       </div>
-      <div class="sb-chip" style="left:${chipPct}%;--chip:${chipClr}">${fmt(val,1)} · ${cn.desc}</div>
+      <div class="sb-chip" style="left:clamp(44px, ${pct}%, calc(100% - 44px));--chip:${chipClr}">${fmt(val,1)} · ${cn.desc}</div>
     </div>
     <div class="sb-labels">
       <span class="sb-lab" style="left:0;transform:none">极恐 0</span>
@@ -664,8 +764,8 @@ function buildSentiment(sent) {
       : `<span class="fc-ref">CBOE 波动率</span>`;
     vixHtml = `
 <div class="fund-card${isPanic ? ' alert' : ''}">
-  <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px">
-    <div>
+  <div class="fc-head">
+    <div class="fc-title-box">
       <div class="fc-name">美股 · VIX 恐慌指数</div>
       <div class="fc-sub">对应标普500 / 纳指100 隐含波动率（越高越恐慌）</div>
     </div>
@@ -688,13 +788,13 @@ function buildSentiment(sent) {
         <div style="position:absolute;top:0;bottom:0;left:${20/maxV*100}%;width:2px;background:#fff"></div>
         <div style="position:absolute;top:0;bottom:0;left:${30/maxV*100}%;width:2px;background:#fff"></div>
       </div>
-      <div class="sb-chip" style="left:${chipPct}%;--chip:${chipClr}">VIX ${fmt(val,2)}</div>
+      <div class="sb-chip" style="left:clamp(40px, ${pct}%, calc(100% - 40px));--chip:${chipClr}">VIX ${fmt(val,2)}</div>
     </div>
     <div class="sb-labels">
       <span class="sb-lab" style="left:0;transform:none">平静</span>
       <span class="sb-lab" style="left:${15/maxV*100}%">15</span>
-      <span class="sb-lab" style="left:${20/maxV*100}%">20 警戒</span>
-      <span class="sb-lab" style="left:${30/maxV*100}%">30 恐慌坑</span>
+      <span class="sb-lab" style="left:${20/maxV*100}%">20<span class="vix-extra"> 警戒</span></span>
+      <span class="sb-lab" style="left:${30/maxV*100}%">30 恐慌<span class="vix-extra">坑</span></span>
       <span class="sb-lab" style="right:0;left:auto;transform:none">45+</span>
     </div>
   </div>
@@ -723,14 +823,14 @@ function buildVerdict(assets, nt, execMap) {
   }
   const el = document.getElementById('verdict');
   if (!triggered.length) {
-    el.className = 'mx-4 mt-3 rounded-2xl p-4 text-center bg-emerald-50 border-2 border-emerald-200';
+    el.className = 'mt-3 rounded-2xl p-3.5 sm:p-4 text-center bg-emerald-50 border-2 border-emerald-200';
     const ntTip = nt.status === 'support' ? ' · ⚡ 留意国家队盘中放量异动' : '';
-    el.innerHTML = `<div class="text-emerald-700 text-lg font-bold">✓ 无大额触发动作 · 淡定等待</div>
-      <div class="text-emerald-600 text-xs mt-1 font-medium">红利分批建仓 · 标普等权/黄金小步慢吸 · 关掉页面安心生活${ntTip}</div>`;
+    el.innerHTML = `<div class="text-emerald-700 text-base sm:text-lg font-bold">✓ 无大额触发动作 · 淡定等待</div>
+      <div class="text-emerald-600 text-xs mt-1 font-medium leading-relaxed">红利分批建仓 · 标普等权/黄金小步慢吸 · 关掉页面安心生活${ntTip}</div>`;
   } else {
-    el.className = 'mx-4 mt-3 rounded-2xl p-4 text-center bg-orange-50 border-2 border-orange-300';
-    el.innerHTML = `<div class="text-orange-700 text-lg font-bold pulse-red">⚡ 有 ${triggered.length} 项触发加仓信号</div>
-      <div class="text-orange-600 text-xs mt-1 font-medium">${triggered.map(a => `${a.name} · ${a.trig_hit.tier}（${a.trig_hit.tag}，权重 ${a.trig_hit.weight}）`).join('　·　')}</div>`;
+    el.className = 'mt-3 rounded-2xl p-3.5 sm:p-4 text-center bg-orange-50 border-2 border-orange-300';
+    el.innerHTML = `<div class="text-orange-700 text-base sm:text-lg font-bold pulse-red">⚡ 有 ${triggered.length} 项触发加仓信号</div>
+      <div class="text-orange-600 text-xs mt-1 font-medium leading-relaxed">${triggered.map(a => `${a.name} · ${a.trig_hit.tier}（${a.trig_hit.tag}，权重 ${a.trig_hit.weight}）`).join('　·　')}</div>`;
   }
 }
 
@@ -748,19 +848,21 @@ function buildTrigPanel(assets, execMap) {
         : `-${Math.round(t.dd*100)}% (约 ${fmt(t.target_price, a.dec)})`;
       const cls = t.hit && !done ? 'border-orange-300 bg-orange-50' : 'border-slate-200 bg-white';
       return `
-<div class="flex items-center gap-3 border rounded-lg px-3 py-2 ${cls}">
-  <input type="checkbox" id="${t.ex_key}" ${done ? 'checked' : ''} onchange="setExec('${t.ex_key}', this.checked)" class="accent-orange-500 w-4 h-4">
-  <label for="${t.ex_key}" class="flex-1 text-xs cursor-pointer">
-    <span class="font-bold ${t.hit ? 'text-orange-700' : 'text-slate-700'}">${t.tier} · ${cond} [${t.tag}]</span>
-    <span class="text-slate-500 ml-2">建议权重 <b>${t.weight}</b></span>
-    <span class="text-slate-400 ml-2">${t.desc}</span>
-    ${t.hit ? '<span class="ml-2 text-orange-500 font-bold">● 已触达</span>' : ''}
+<div class="flex items-start gap-2.5 border rounded-lg px-3 py-2.5 ${cls}">
+  <input type="checkbox" id="${t.ex_key}" ${done ? 'checked' : ''} onchange="setExec('${t.ex_key}', this.checked)" class="accent-orange-500 w-4 h-4 mt-0.5 flex-shrink-0">
+  <label for="${t.ex_key}" class="flex-1 min-w-0 text-xs cursor-pointer leading-relaxed">
+    <div class="flex items-center flex-wrap gap-x-2 gap-y-0.5">
+      <span class="font-bold ${t.hit ? 'text-orange-700' : 'text-slate-700'}">${t.tier} · ${cond} [${t.tag}]</span>
+      <span class="text-slate-500">权重 <b>${t.weight}</b></span>
+      ${t.hit ? '<span class="text-orange-500 font-bold">● 已触达</span>' : ''}
+    </div>
+    <div class="text-slate-400 text-[11px] mt-0.5">${t.desc}</div>
   </label>
 </div>`;
     }).join('');
     return `
 <div>
-  <div class="text-slate-700 text-sm font-bold mb-1.5">${a.name} <span class="text-slate-400 text-xs font-normal">现价 ${a.prefix}${fmt(a.price,a.dec)}${a.unit} · 250日回撤 -${fmt(a.drawdown,2)}%</span></div>
+  <div class="text-slate-700 text-sm font-bold mb-1.5 flex items-baseline flex-wrap gap-x-2">${a.name} <span class="text-slate-400 text-xs font-normal">现价 ${a.prefix}${fmt(a.price,a.dec)}${a.unit} · 250日回撤 -${fmt(a.drawdown,2)}%</span></div>
   <div class="space-y-1.5">${rows}</div>
 </div>`;
   }).join('');
@@ -771,23 +873,26 @@ function render(data, mode = stateMode) {
   stateMode = mode;
   const execMap = getExecMap();
   document.getElementById('cycle-badge').textContent = data.cycle_tag || '';
+  const mobCycle = document.getElementById('cycle-badge-mob');
+  if (mobCycle) mobCycle.textContent = data.cycle_tag || '';
 
+  const shortTime = (data.updated_at || '').replace(/^\d{4}-/, '').replace(/\s*CST$/, '');
   const srcBadge = document.getElementById('src-badge');
   if (mode === 'live') {
-    srcBadge.className = 'text-[11px] font-semibold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200';
+    srcBadge.className = 'text-[11px] font-semibold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 whitespace-nowrap';
     srcBadge.textContent = '● 实时 · api.inaqui.cn';
     srcBadge.title = '已直连 api.inaqui.cn 实时接口，每 30 秒自动刷新';
-    document.getElementById('hdr-time').textContent = `实时更新 ${data.updated_at || ''}`;
+    document.getElementById('hdr-time').textContent = shortTime ? `更新 ${shortTime}` : '';
   } else if (mode === 'syncing') {
-    srcBadge.className = 'text-[11px] font-semibold px-2 py-0.5 rounded-full bg-sky-50 text-sky-700 border border-sky-200';
-    srcBadge.textContent = '◌ 正在拉取实时…';
+    srcBadge.className = 'text-[11px] font-semibold px-2 py-0.5 rounded-full bg-sky-50 text-sky-700 border border-sky-200 whitespace-nowrap';
+    srcBadge.textContent = '◌ 拉取实时中…';
     srcBadge.title = '先展示静态快照秒开，后台正在同步最新实时行情';
-    document.getElementById('hdr-time').textContent = `快照时间 ${data.updated_at || ''}`;
+    document.getElementById('hdr-time').textContent = shortTime ? `快照 ${shortTime}` : '';
   } else {
-    srcBadge.className = 'text-[11px] font-semibold px-2 py-0.5 rounded-full bg-amber-50 text-amber-700 border border-amber-200';
+    srcBadge.className = 'text-[11px] font-semibold px-2 py-0.5 rounded-full bg-amber-50 text-amber-700 border border-amber-200 whitespace-nowrap';
     srcBadge.textContent = '● 静态快照';
     srcBadge.title = '实时接口暂不可达，已自动降级为 GitHub 静态快照';
-    document.getElementById('hdr-time').textContent = `快照时间 ${data.updated_at || ''}`;
+    document.getElementById('hdr-time').textContent = shortTime ? `快照 ${shortTime}` : '';
   }
 
   buildMacroBar(data.macro);
@@ -824,7 +929,9 @@ async function loadData(manual = false) {
   if (isLoading) return;
   isLoading = true;
   const spin = document.getElementById('spin');
-  spin.classList.remove('hidden');
+  const spinMob = document.getElementById('spin-mob');
+  if (spin) spin.classList.remove('hidden');
+  if (spinMob) spinMob.classList.remove('hidden');
 
   const isFirstPaint = !state;
   let liveDone = false;
@@ -863,7 +970,8 @@ async function loadData(manual = false) {
       scheduleNextPoll(60_000);
     }
   } finally {
-    spin.classList.add('hidden');
+    if (spin) spin.classList.add('hidden');
+    if (spinMob) spinMob.classList.add('hidden');
     isLoading = false;
   }
 }
