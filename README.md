@@ -1,10 +1,11 @@
 # 周期资产监控（Cycle Asset Monitor）
 
-> **“周期需要更淡定。”** —— 基于 **“周期天王”周金涛《涛动周期论》/《涛动周期录》** 康波与三周期嵌套理念打造的纯静态资产监控看板。  
-> 无需本地运行服务，由 **GitHub Actions + GitHub Pages** 零成本自动定时更新，手机与电脑打开即看，帮助在 90% 的横盘垃圾时间里管住手，只在真正的大级别位置果断出手。
+> **“周期需要更淡定。”** —— 基于 **“周期天王”周金涛《涛动周期论》/《涛动周期录》** 康波与三周期嵌套理念打造的纯前端实时资产监控看板。  
+> 无需本地运行服务，由 **Cloudflare Worker（Workers KV 边缘缓存）实时聚合行情 + GitHub Pages 静态托管**零成本驱动，打开即刷新最新行情，并在实时接口不可达时自动降级到静态快照，帮助在 90% 的横盘垃圾时间里管住手，只在真正的大级别位置果断出手。
 
 - **在线看板**：[https://github.inaqui.cn/asset-monitor/](https://github.inaqui.cn/asset-monitor/)
-- **手动触发刷新**：[Actions → Update Market Data](https://github.com/inaquiwxt-gmail/asset-monitor/actions/workflows/update.yml)
+- **实时 API（Cloudflare Worker）**：`https://asset-monitor-api.inaquiwxt.workers.dev/api/data`
+- **备用静态快照刷新**：[Actions → Update Market Data](https://github.com/inaquiwxt-gmail/asset-monitor/actions/workflows/update.yml)
 - **导航主页**：[https://github.inaqui.cn/](https://github.inaqui.cn/)
 
 ---
@@ -61,28 +62,29 @@
 
 ---
 
-## 三、 技术架构与自动更新机制
+## 三、 技术架构与实时更新机制
 
-整个项目坚持 **零后端服务器、零第三方 Python 依赖（纯标准库 `urllib` + `json`）**，单次云端采集仅需约 15–25 秒：
+整个项目坚持 **零自建服务器、零第三方依赖**，采用 **Cloudflare Worker 实时代理为主 + GitHub 静态快照自动降级兜底** 的双活架构：
 
 ```mermaid
 flowchart LR
-    A["GitHub Actions\n定时调度 / 手动触发"] --> B["scripts/update_data.py\n纯 Python 标准库采集"]
-    B --> C["新浪 / 腾讯K线\nCBOE CSV / funddb"]
-    B --> D["data/peaks.json\n滚动250日基准"]
-    B --> E["data/latest.json\n脱敏看板快照"]
-    E --> F["GitHub Pages\nindex.html 静态渲染"]
-    F --> G["手机 / 电脑浏览器\nlocalStorage 本地勾选"]
+    U["手机 / 电脑浏览器\nGitHub Pages index.html"] -->|"主通道：打开即拉取 · 每30秒刷新"| W["Cloudflare Worker\nworker/worker.js"]
+    W -->|"实时直连（&lt;300ms）"| S["新浪实时行情\nA股/黄金/美股/VIX/汇率"]
+    W -->|"Workers KV 缓存 12h"| K["腾讯 250 日 K 线\nCBOE VIX 历史"]
+    W -->|"Workers KV 缓存 15m"| J["funddb 国家队 18 ETF\n恐贪情绪 / 股债宏观"]
+    U -.->|"超时自动降级兜底"| G["data/latest.json\nGitHub Actions 静态快照"]
 ```
 
-### 数据源与更新调度
+### 缓存分层与实时性
 
-| 调度时段（北京时间） | Cron（UTC） | 主要更新内容 |
+| 数据分层 | 实时/缓存策略 | 说明 |
 | :--- | :--- | :--- |
-| 周一至周五 `09:07 – 15:37` 每 30 分钟（错峰 `:07 / :37`） | `7,37 1-7 * * 1-5` | A 股指数/ETF 实时行情、盘中 4 宽基量比、场内美股 ETF 溢价率 |
-| 周一至周五 `16:13` | `13 8 * * 1-5` | A 股全天收盘校准、国内黄金日盘收盘 |
-| 周二至周六 `06:23` | `23 22 * * 1-5` | 美股标普/纳指收盘、VIX 实时、黄金夜盘、T+1 国家队份额及宏观看板 |
-| 随时手动触发 | `workflow_dispatch` | 在 Actions 页面点击 `Run workflow` 即刻拉取（可选强制重算 250 日 K 线） |
+| **实时行情**（A500 / 黄金 / 标普 / 纳指 / 红利 / 资源 / VIX / DXY / 汇率 / 4宽基成交额） | 直连新浪，前端每 30 秒轮询；点击「↻ 实时刷新」带 `?refresh=1` | 盘中秒级跟随市场变化 |
+| **宏观与国家队仓位**（18只宽基ETF份额、韭圈儿恐贪、CNN恐贪、中美10Y国债、股债性价比） | Cloudflare Workers KV 缓存 **15 分钟**（带 7 天 stale 兜底） | 避免频繁打上游接口，同时保证 T+1 日频更新及时同步 |
+| **250 日 K 线基准**（近250日高低点、年线、国家队20日均量、VIX 250日区间） | Cloudflare Workers KV 缓存 **12 小时**（`?refresh_peaks=1` 可强刷） | 每日自动滚动重算，极低延迟 |
+| **静态兜底快照**（`data/latest.json`） | `worker` 超时 7.5 秒未响应时自动降级展示 | 兼容无代理网络环境，保证页面永远不白屏 |
+
+> **国内免代理直连说明**：Cloudflare 默认分配的 `*.workers.dev` 域名在部分国内网络环境下存在 DNS 污染。如需在国内手机/电脑免代理直连实时接口，可将自有域名（如 `inaqui.cn`）DNS 托管至 Cloudflare 后，给 `asset-monitor-api` 绑定自定义子域名（如 `api.inaqui.cn`），再将 `index.html` 顶部的 `LIVE_API` 改为该子域名即可。
 
 ---
 
@@ -90,29 +92,32 @@ flowchart LR
 
 ```text
 asset-monitor/
-├── index.html                    # 移动端/桌面端全响应式纯静态前端看板
+├── index.html                    # 移动端/桌面端全响应式前端看板（自动主备切换）
+├── worker/
+│   ├── worker.js                 # Cloudflare Worker 实时聚合 API（零依赖 ES Module）
+│   └── wrangler.jsonc            # Cloudflare Workers + KV + Observability 配置模板
 ├── scripts/
-│   └── update_data.py            # 纯标准库数据采集与指标计算脚本
+│   └── update_data.py            # 纯标准库静态快照采集脚本（兜底/本地用）
 ├── data/
-│   ├── peaks.json                # 近 250 日滚动高/低/年线与国家队 20 日均量缓存
-│   └── latest.json               # 前端读取的完整看板快照
+│   ├── peaks.json                # 静态兜底用：近 250 日基准缓存
+│   └── latest.json               # 静态兜底用：完整脱敏看板快照
 └── .github/workflows/
-    └── update.yml                # GitHub Actions 定时抓取与自动提交流水线
+    └── update.yml                # GitHub Actions 备用静态快照流水线
 ```
 
 ### 本地运行 / 自定义档位
-1. 克隆仓库并手动生成最新数据：
+1. 克隆仓库并手动生成静态快照：
    ```bash
    git clone https://github.com/inaquiwxt-gmail/asset-monitor.git
    cd asset-monitor
    python3 scripts/update_data.py --force-peaks
    ```
-2. 本地预览网页（因前端通过 `fetch` 加载 `./data/latest.json`，需起本地静态服务）：
+2. 本地预览网页：
    ```bash
    python3 -m http.server 8000
    # 浏览器访问 http://localhost:8000
    ```
-3. 如需调整监控标的或修改各档位阈值，直接编辑 [`scripts/update_data.py`](scripts/update_data.py) 顶部的 `ASSETS` 配置字典即可。
+3. 如需调整监控标的或修改各档位阈值，同步编辑 [`worker/worker.js`](worker/worker.js) 与 [`scripts/update_data.py`](scripts/update_data.py) 顶部的 `ASSETS` 配置即可。
 
 ---
 

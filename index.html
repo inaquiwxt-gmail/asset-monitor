@@ -76,12 +76,13 @@
     <span class="font-bold text-slate-800 text-sm">周期资产监控</span>
     <span class="text-[11px] font-medium text-slate-500">基于周金涛康波周期理念</span>
     <span id="cycle-badge" class="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-100"></span>
+    <span id="src-badge" class="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-slate-100 text-slate-500">连接中…</span>
     <span class="text-slate-400 text-xs" id="hdr-time">加载中…</span>
   </div>
   <div class="flex gap-2 items-center">
-    <button onclick="loadData()" class="text-xs px-3 py-1.5 bg-slate-100 hover:bg-slate-200 rounded-lg text-slate-600 font-medium transition">↻ 刷新页面</button>
+    <button onclick="loadData(true)" class="text-xs px-3 py-1.5 bg-slate-100 hover:bg-slate-200 rounded-lg text-slate-700 font-medium transition cursor-pointer">↻ 实时刷新</button>
     <a href="https://github.com/inaquiwxt-gmail/asset-monitor/actions/workflows/update.yml" target="_blank" rel="noopener"
-       class="text-xs px-3 py-1.5 bg-slate-100 hover:bg-slate-200 rounded-lg text-slate-500 font-medium transition">手动拉数 ↗</a>
+       class="text-xs px-2.5 py-1.5 bg-slate-50 hover:bg-slate-100 border border-slate-200 rounded-lg text-slate-500 font-medium transition" title="静态兜底快照手动更新">备份快照 ↗</a>
     <span id="spin" class="hidden text-xs text-amber-600 px-1 font-medium">同步中…</span>
   </div>
 </div>
@@ -167,18 +168,22 @@
 </div>
 
 <div class="mx-4 mt-6 text-center text-[11px] text-slate-400">
-  基于周金涛康波周期理念 · 数据由 GitHub Actions 自动定时采集更新（交易日盘中约每 30 分钟 · 美股盘后清晨更新） · 仅供个人周期观察参考
+  基于周金涛康波周期理念 · 行情由 Cloudflare Worker 实时聚合（打开即刷新，每 30 秒自动更新，不可达时自动降级静态快照） · 仅供个人周期观察参考
 </div>
 
 </div>
 
 <script>
+const LIVE_API       = 'https://asset-monitor-api.inaquiwxt.workers.dev/api/data';
 const ORDER_CORE     = ['a500', 'gold', 'spx', 'ndx'];
 const ORDER_DIVIDEND = ['div_low', 'div_100'];
 const ORDER_RESOURCE = ['res_metal', 'res_rare'];
 const LS_KEY = 'cycle_monitor_exec_v1';
 
 let state = null;
+let stateMode = 'static';
+let pollTimer = null;
+let isLoading = false;
 
 function getExecMap() {
   try { return JSON.parse(localStorage.getItem(LS_KEY) || '{}') || {}; }
@@ -761,11 +766,24 @@ function buildTrigPanel(assets, execMap) {
   }).join('');
 }
 
-function render(data) {
+function render(data, mode = stateMode) {
   state = data;
+  stateMode = mode;
   const execMap = getExecMap();
   document.getElementById('cycle-badge').textContent = data.cycle_tag || '';
-  document.getElementById('hdr-time').textContent = `数据更新 ${data.updated_at || ''}`;
+
+  const srcBadge = document.getElementById('src-badge');
+  if (mode === 'live') {
+    srcBadge.className = 'text-[11px] font-semibold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200';
+    srcBadge.textContent = '● 实时 · CF Worker';
+    srcBadge.title = '已连接 Cloudflare Worker 实时接口，每 30 秒自动刷新';
+    document.getElementById('hdr-time').textContent = `实时更新 ${data.updated_at || ''}`;
+  } else {
+    srcBadge.className = 'text-[11px] font-semibold px-2 py-0.5 rounded-full bg-amber-50 text-amber-700 border border-amber-200';
+    srcBadge.textContent = '● 静态快照';
+    srcBadge.title = '实时接口暂不可达（如国内直连 *.workers.dev 未开代理），已自动降级为 GitHub 静态快照';
+    document.getElementById('hdr-time').textContent = `快照时间 ${data.updated_at || ''}`;
+  }
 
   buildMacroBar(data.macro);
   buildVerdict(data.assets, data.national_team, execMap);
@@ -777,17 +795,49 @@ function render(data) {
   buildTrigPanel(data.assets, execMap);
 }
 
-async function loadData() {
+async function fetchJsonWithTimeout(url, timeoutMs = 8000) {
+  const ctrl = new AbortController();
+  const tid = setTimeout(() => ctrl.abort(), timeoutMs);
+  try {
+    const r = await fetch(url, { cache: 'no-store', signal: ctrl.signal });
+    if (!r.ok) throw new Error(`HTTP ${r.status}`);
+    return await r.json();
+  } finally {
+    clearTimeout(tid);
+  }
+}
+
+function scheduleNextPoll(ms) {
+  if (pollTimer) clearTimeout(pollTimer);
+  pollTimer = setTimeout(() => {
+    if (!document.hidden) loadData(false);
+    else scheduleNextPoll(ms);
+  }, ms);
+}
+
+async function loadData(manual = false) {
+  if (isLoading) return;
+  isLoading = true;
   const spin = document.getElementById('spin');
   spin.classList.remove('hidden');
   try {
-    const r = await fetch('./data/latest.json?t=' + Date.now(), {cache: 'no-store'});
-    if (!r.ok) throw new Error(`HTTP ${r.status}`);
-    render(await r.json());
-  } catch (e) {
-    document.getElementById('verdict').innerHTML = `<div class="text-red-500 text-sm font-semibold">加载数据失败：${e.message}</div>`;
+    const apiUrl = `${LIVE_API}?${manual ? 'refresh=1&' : ''}t=${Date.now()}`;
+    const liveData = await fetchJsonWithTimeout(apiUrl, manual ? 12000 : 7500);
+    if (!liveData || !liveData.assets) throw new Error('实时接口数据不完整');
+    render(liveData, 'live');
+    scheduleNextPoll(30_000);
+  } catch (liveErr) {
+    try {
+      const snapData = await fetchJsonWithTimeout('./data/latest.json?t=' + Date.now(), 8000);
+      render(snapData, 'static');
+      scheduleNextPoll(120_000);
+    } catch (snapErr) {
+      document.getElementById('verdict').innerHTML = `<div class="text-red-500 text-sm font-semibold">加载数据失败：实时接口(${liveErr.message}) 与静态快照(${snapErr.message}) 均不可用</div>`;
+      scheduleNextPoll(60_000);
+    }
   } finally {
     spin.classList.add('hidden');
+    isLoading = false;
   }
 }
 
@@ -798,8 +848,11 @@ document.querySelectorAll('details').forEach(d => {
   });
 });
 
-loadData();
-setInterval(loadData, 300_000);
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden) loadData(false);
+});
+
+loadData(false);
 </script>
 </body>
 </html>
