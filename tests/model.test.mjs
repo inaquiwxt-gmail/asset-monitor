@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
-  LEGACY, STORE, beijingDay, quoteDate, quoteIssue, readBook, record, summarize,
+  macroReadings, LEGACY, STORE, beijingDay, quoteDate, quoteIssue, readBook, record, summarize,
 } from '../ui/model.js';
 
 const day = '2026-12-23';
@@ -38,13 +38,13 @@ function fixture() {
 const view = (data, book = {}, mode = 'live', at = now) => summarize(data, book, mode, at);
 const keys = rows => rows.map(row => row.key);
 
-test('rank six valid signals by remaining drop, excluding observation-only assets', () => {
+test('rank five valid signals by remaining drop, excluding observation-only assets', () => {
   const data = fixture();
   data.assets.res_rare.price = null;
   const s = view(data);
   assert.equal(s.count, 0);
   assert.equal(s.issues.length, 0);
-  assert.deepEqual(keys(s.rank), ['a500', 'gold', 'div_low', 'div_100', 'spx', 'ndx']);
+  assert.deepEqual(keys(s.rank), ['a500', 'gold', 'div_low', 'spx', 'ndx']);
   assert.equal(s.nearest.key, 'a500');
   assert.equal(s.nearest.distance.toFixed(1), '2.1');
 });
@@ -102,7 +102,7 @@ test('both requests failing, first sync and expired live payloads suspend new hi
   data.assets.a500.price = 4300;
   for (const s of [view(data, {}, 'offline'), view(data, {}, 'syncing'), view(data, {}, 'live', now + 6 * minute)]) {
     assert.ok(s.blocked);
-    assert.equal(s.issues.length, 6);
+    assert.equal(s.issues.length, 5);
     assert.equal(s.count, 0);
     assert.ok(!s.nearest);
   }
@@ -117,14 +117,14 @@ test('partial outages suppress bad quotes without hiding valid hits', () => {
   const a = data.assets;
   Object.assign(a.gold, { price: 600, quote_status: 'proxy' });
   Object.assign(a.a500, { price: 4300, quote_status: 'fallback' });
-  a.ndx.price = null;
+  a.ndx.price = 23000;
   a.spx.peak = null;
   Object.assign(a.div_low, { price: 0.9, history_status: 'stale' });
   a.div_100.price = 1;
   const s = view(data);
-  assert.equal(s.issues.length, 5);
+  assert.equal(s.issues.length, 4);
   assert.equal(s.count, 1);
-  assert.equal(s.rank[0].key, 'div_100');
+  assert.equal(s.rank[0].key, 'ndx');
   assert.ok(s.issues.every(x => x.distance === null && !x.pending.length));
 });
 
@@ -134,7 +134,7 @@ test('an old baseline blocks only drawdown rules, a missing tier list cannot mea
   data.assets.gold.trig_list = [];
   data.assets.a500.price = 4620;
   const s = view(data);
-  assert.equal(s.issues.length, 5);
+  assert.equal(s.issues.length, 4);
   assert.equal(s.count, 1);
   assert.equal(s.pending[0].key, 'a500');
 });
@@ -183,7 +183,8 @@ test('gold freshness covers the overnight session, lunch and the afternoon close
   const { gold } = fixture().assets;
   for (const [clock, fresh, stale] of [
     ['01:45:00', '01:40:00', '15:30:00'],
-    ['12:30:00', '11:30:00', '15:30:00'],
+    ['12:30:00', '12:29:38', '15:30:00'],
+    ['13:30:00', '13:29:34', '15:30:00'],
     ['18:30:00', '15:30:00', '23:30:00'],
   ]) {
     const at = Date.parse(day + 'T' + clock + '+08:00');
@@ -219,4 +220,51 @@ test('legacy gold and malformed rules cannot give a false all-clear',()=>{
     assert.equal(result.assets.gold.issue,'来源待确认');
     assert.equal(result.assets.a500.issue,'档位缺失');
   }
+});
+
+test('watch levels are independent of execution, old 159307 records survive edits',()=>{
+  const data=fixture();
+  const book=record({div_100_dd8:[day]},'gold_745',false,day);
+  assert.deepEqual(book.div_100_dd8,[day]);
+  const a=data.assets;
+  a.gold.price=760;
+  a.spx.price=a.spx.peak*.90;
+  a.ndx.price=a.ndx.peak*.85;
+  a.div_low.price=a.div_low.peak*.94;
+  a.div_100.price=.75;
+  const s=view(data);
+  assert.equal(s.count,0);
+  assert.ok(s.rank.every(x=>x.watching));
+  assert.equal(s.assets.div_100,undefined);
+  a.gold.quote_status='proxy';
+  assert.equal(view(data).assets.gold.watching,false);
+});
+
+test('historical close uses its own rolling high and separates intraday touches',()=>{
+  const data=fixture();
+  data.assets.gold.recent=[{date:day,low:736,close:765.78}];
+  data.assets.spx.recent=[{date:day,low:84,close:85,peak:100}];
+  const {gold,spx}=view(data).assets;
+  assert.deepEqual(gold.touches.map(t=>[t.target,t.confirmed]),[[760,false],[745,false]]);
+  assert.deepEqual(spx.touches.map(t=>t.target),[90,85]);
+  assert.ok(spx.touches.every(t=>t.confirmed));
+  assert.equal(gold.pending.length,0);
+});
+
+test('rate bands and daily moves are inclusive and stale inputs lose conclusions',()=>{
+  const m={bonds_date:day,us10y:5,cn10y:1.5,us_real:2,usdcnh:6.7,usdcnh_chg:-.5,
+    dxy:102,dxy_chg:.5,eb_temp:{score:20},ranges:{us10y:{count:90,low:4,high:5},
+    us_real:{count:90,low:1.5,high:2.1},cn10y:{count:90,low:1.5,high:2}}};
+  assert.deepEqual(macroReadings(m,now).map(i=>i.label),['偏高','区间内','偏低','走强','走弱','偏冷']);
+  m.bonds_stale=true;m.eb_temp.stale=true;m.dxy=null;m.usdcnh_chg=null;
+  assert.ok(macroReadings(m,now).every(i=>i.label==='待更新'));
+  assert.ok(macroReadings({},now).every(i=>i.label==='待更新'));
+});
+
+test('gold continuous session rejects a stale lunch quote and accepts a midnight crossover',()=>{
+  const {gold}=fixture().assets;
+  gold.quote_time=day+' 11:30:00';
+  assert.ok(quoteIssue(gold,'gold',quoteDate(day+' 12:30:00')));
+  gold.quote_time='2026-12-22 23:59:58';
+  assert.equal(quoteIssue(gold,'gold',quoteDate(day+' 00:01:00')),'');
 });

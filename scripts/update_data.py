@@ -47,11 +47,11 @@ ASSETS = {
         ref_label='159352',
         ref_prefix='¥',
         ref_dec=3,
-        anchor_label='国家队11月政策底锚 (4615)',
-        dca_text='观望不追 · 急跌分2笔跟国家队',
+        anchor_label='11 月收盘前低参考（4615）',
+        dca_text='4750 点进入观察区',
         triggers=[
-            {'id': '4620', 'tier': '一档加仓', 'weight': '35%', 'price': 4620, 'tag': '政策底', 'desc': '回踩11月政策底(4615)，与国家队同起跑线'},
-            {'id': '4330', 'tier': '二档加仓', 'weight': '40%', 'price': 4330, 'tag': '市场底', 'desc': '击穿政策底-6%，国家队放量强托主力区'},
+            {'id': '4620', 'tier': '一档加仓', 'weight': '35%', 'price': 4620, 'tag': '前低', 'desc': '复核 11 月收盘前低附近表现'},
+            {'id': '4330', 'tier': '二档加仓', 'weight': '40%', 'price': 4330, 'tag': '市场底', 'desc': '较前低再低约 6%'},
             {'id': '4000', 'tier': '三档加仓', 'weight': '25%', 'price': 4000, 'tag': '极端/右侧', 'desc': '极端黑天鹅坑（或放量站稳5100+PPI拐头右侧补）'},
         ],
         note='单日急跌 -2%~-3% 砸向档位时，盘中/尾盘可先打一半，防次日填坑',
@@ -71,13 +71,13 @@ ASSETS = {
         ref_label='伦敦金',
         ref_prefix='$',
         ref_dec=1,
-        anchor_label='央行11月扫货铁底锚 (735元/克)',
-        dca_text='760–800元 震荡慢吸 · 等大档加仓',
+        anchor_label='个人参考价 735 元/克',
+        dca_text='760 元进入观察区',
         triggers=[
-            {'id': '745', 'tier': '一档加仓', 'weight': '50%', 'price': 745, 'tag': '央行铁底', 'desc': '贴近央行11月单月大买20吨成本带(735元/$3534)'},
+            {'id': '745', 'tier': '一档加仓', 'weight': '50%', 'price': 745, 'tag': '个人参考', 'desc': '低于 760 元观察线，复核当日收盘'},
             {'id': '680', 'tier': '二档加仓', 'weight': '50%', 'price': 680, 'tag': '深洗/降息', 'desc': '击穿前低极端洗盘（或美联储正式降息右侧补）'},
         ],
-        note='紧盯顶部美债10Y实际利率；实际利率拐头向下是黄金右侧主升发令枪',
+        note='同时跟踪美国实际利率和汇率变化，单一指标无法确认转折',
     ),
     'spx': dict(
         name='标普500',
@@ -326,6 +326,7 @@ def sina_batch(codes):
                     price=price,
                     prev=round(price / (1 + chg_pct / 100), 4) if chg_pct not in (None, -100) else None,
                     chg_pct=round(chg_pct, 2) if chg_pct is not None else None,
+                    session_low=_number(fs[7]) if len(fs) > 7 else None,
                     high52=_number(fs[8]) if len(fs) > 8 else None,
                     low52=_number(fs[9]) if len(fs) > 9 else None,
                     quote_time=fs[3].strip(),
@@ -341,6 +342,7 @@ def sina_batch(codes):
                 dt = fs[12].strip() if len(fs) > 12 else ''
                 tm = fs[6].strip() if len(fs) > 6 else ''
                 out[code] = dict(
+                    session_low=_number(fs[5]),
                     name=fs[13].strip() if len(fs) > 13 else code,
                     price=price,
                     prev=prev,
@@ -364,6 +366,7 @@ def sina_batch(codes):
                     chg_pct=_pct(price, prev),
                     amount_yi=round(amount_yuan / 1e8, 2),
                     quote_date=dt_match,
+                    session_low=_number(fs[5]),
                     quote_time=f"{dt_match} {tm_match}".strip(),
                 )
         except (ValueError, ZeroDivisionError, IndexError):
@@ -661,6 +664,8 @@ def fetch_jiuquan_all(prev_latest):
             cn10_prev = float(prev['china']) if prev.get('china') is not None else None
             bonds = dict(
                 date=lat.get('date', ''),
+                ranges=dict(us10y=rate_context(ser, 'us_yield'), us_real=rate_context(ser, 'us'),
+                            cn10y=rate_context(ser, 'china')),
                 us10y=round(us10, 2) if us10 is not None else None,
                 us10y_bp=round((us10 - us10_prev) * 100, 1) if (us10 is not None and us10_prev is not None) else None,
                 us_real=round(us_real, 2) if us_real is not None else None,
@@ -807,6 +812,18 @@ def _resolve_quote(cfg, quotes, pk):
     return None, None, '', 'missing', ''
 
 
+def rate_context(series, key):
+    values = [_number(row.get(key)) for row in series]
+    values = [n for n in values if n is not None][-250:]
+    if len(values) < 60:
+        return None
+    ordered = sorted(values)
+    def quantile(p):
+        return round(ordered[int((len(values) - 1) * p)], 2)
+    return dict(count=len(values), low=quantile(.2), high=quantile(.8),
+                bp20=round((values[-1] - values[-21]) * 100, 1))
+
+
 def build_snapshot(force_peaks=False):
     prev_latest = load_json_safe(LATEST_F)
 
@@ -831,6 +848,13 @@ def build_snapshot(force_peaks=False):
     except Exception as e:
         print(f'[Sina batch ERR] {e}')
 
+    if not quotes.get('gds_AUTD'):
+        try:
+            direct = sina_batch(['gds_AUTD']).get('gds_AUTD')
+            if direct:
+                quotes['gds_AUTD'] = direct
+        except Exception as exc:
+            print(f'[gold retry] {exc}')
     peaks = refresh_peaks(force=force_peaks, quotes=quotes)
     assets_pk = peaks.get('assets', {})
     nt_pk = peaks.get('national_team', {})
@@ -866,7 +890,7 @@ def build_snapshot(force_peaks=False):
                 est_iopv = nav_val * (1 + chg_pct / 100.0) if (idx_dt and nav_dt and idx_dt > nav_dt) else nav_val
                 prem = round((eq['price'] - est_iopv) / est_iopv * 100, 2) if est_iopv > 0 else None
                 qdii_etf = dict(
-                    ticker=ticker,
+                    ticker=ticker, quote_time=eq.get('quote_time'),
                     price=eq['price'],
                     nav=nav_val,
                     nav_date=nav_dt,
@@ -944,6 +968,7 @@ def build_snapshot(force_peaks=False):
             price=price,
             chg_pct=chg_pct,
             quote_time=quote_time,
+            session_low=(quotes.get(cfg['sina_code']) or {}).get('session_low') if status == 'quoted' else None,
             quote_status=status,
             quote_source=source,
             history_source=hist_source,
@@ -1003,7 +1028,7 @@ def build_snapshot(force_peaks=False):
     elif not nt_complete:
         live_status, live_label = 'calm', '盘中行情不完整'
     elif (tot_ratio is not None and tot_ratio >= 1.6 and avg_chg <= 0.2) or spike_down_cnt >= 2:
-        live_status, live_label = 'support', '疑似国家队放量托底'
+        live_status, live_label = 'support', '宽基 ETF 放量'
     else:
         live_status, live_label = 'calm', '盘中平稳'
 
@@ -1024,6 +1049,7 @@ def build_snapshot(force_peaks=False):
     dxy_q = quotes.get('DINIW')
     cnh_q = quotes.get('fx_susdcnh')
     macro_out = dict(
+        ranges=(bonds or {}).get('ranges') or {},
         us10y=(bonds or {}).get('us10y'),
         us10y_bp=(bonds or {}).get('us10y_bp'),
         us_real=(bonds or {}).get('us_real'),
@@ -1086,7 +1112,7 @@ def build_snapshot(force_peaks=False):
         if v < 25:
             cn_zone, cn_tip = 'fear', '⚡ 极度恐惧区间，契合左侧逢跌分批布局'
         elif v < 40:
-            cn_zone, cn_tip = 'cool', '情绪偏冷，拿稳底仓，跌向 4620/4330 果断跟国家队'
+            cn_zone, cn_tip = 'cool', '情绪偏冷，拿稳底仓，跌向 4620/4330 复核行情'
         elif v < 60:
             cn_zone, cn_tip = 'neutral', '情绪中性，红利分批建仓，A500 按点位纪律等待'
         elif v < 75:

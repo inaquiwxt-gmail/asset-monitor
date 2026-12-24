@@ -30,6 +30,11 @@ function setup(t) {
   t.mock.method(Date, 'now', () => fixture.now);
   t.mock.method(globalThis, 'fetch', async url => {
     const { hostname, searchParams } = new URL(url);
+    if (hostname === 'www.sge.com.cn') return new Response(fixture.sge || '');
+    if (url.endsWith('list=gds_AUTD')) {
+      fixture.retries=(fixture.retries||0)+1;
+      return new Response(fixture.retry||'');
+    }
     if (hostname === 'hq.sinajs.cn') return new Response(fixture.quotes.join('\n'));
     if (hostname === 'proxy.finance.qq.com') {
       const symbol = searchParams.get('param').split(',')[0];
@@ -42,6 +47,7 @@ function setup(t) {
     }
     if (hostname === 'cdn.cboe.com') return new Response('');
     if (hostname === 'ai2.jiucaishuo.com') {
+      if (url.includes('national?years=1')) return Response.json(fixture.rates||{});
       return Response.json(url.endsWith('national-team-etf') ? fixture.positions : {});
     }
     throw new Error('Unexpected request ' + url);
@@ -201,4 +207,55 @@ test('support requires a complete session, estimated contributions can exceed th
   const closed = (await f.read()).national_team;
   assert.equal(closed.status, 'calm');
   assert.equal(closed.is_trading, false);
+});
+
+const goldQuote = (time,price) => quote('gds_AUTD',[price,0,0,0,800,735,time,780,0,0,0,0,today,'Au']);
+test('a missing gold symbol retries separately without losing the other quotes',async t=>{
+  const f=setup(t);
+  f.quotes=[cn('sh000510',4750)];
+  f.retry=goldQuote('09:59:45',742);
+  const {assets:{gold,a500}}=await f.read();
+  assert.equal(f.retries,1);
+  assert.equal(gold.gold_check,'recovered');
+  assert.equal(gold.session_low,735);
+  assert.equal(gold.trig_hit.id,'745');
+  assert.equal(a500.price,4750);
+});
+
+test('a delayed direct quote does not trigger even when the retry also fails',async t=>{
+  const f=setup(t);
+  f.quotes=[goldQuote('09:25:00',740)];
+  const {assets:{gold}}=await f.read();
+  assert.equal(f.retries,1);
+  assert.equal(gold.quote_status,'delayed');
+  assertNoTrigger(gold);
+});
+
+test('exchange low and close are distinct from the ETF proxy and mAu',async t=>{
+  const f=setup(t);
+  const row=code=>'<tr><td>2026-12-22</td><td>'+code+'</td><td>780</td><td>795</td><td>736</td><td>765.78</td></tr>';
+  f.sge=row('mAu(T+D)').replace('765.78','742.15')+row('Au(T+D)');
+  const {assets:{gold}}=await f.read();
+  assert.deepEqual(gold.recent,[{date:'2026-12-22',low:736,close:765.78}]);
+  assert.equal(gold.price,765.78);
+  assert.equal(gold.quote_status,'fallback');
+  assertNoTrigger(gold);
+});
+
+test('rates use valid observations and never extrapolate partial history',async t=>{
+  const f=setup(t);
+  f.rates={latest:{us:2},series:Array.from({length:101},(_,i)=>({us:i/100+1,china:null}))};
+  const {macro}=await f.read();
+  assert.deepEqual(macro.ranges.us_real,{count:101,low:1.2,high:1.8,bp20:20});
+  assert.equal(macro.ranges.cn10y,null);
+});
+
+test('an old afternoon print is not a close, but the previous night close is valid on Monday morning',async t=>{
+  const f=setup(t);
+  f.now=Date.parse(today+'T18:00:00+08:00');
+  f.quotes=[goldQuote('14:00:00',735)];
+  assertNoTrigger((await f.read()).assets.gold);
+  f.now=Date.parse('2026-12-28T07:00:00+08:00');
+  f.quotes=[goldQuote('02:29:55',742).replace(today,'2026-12-26')];
+  assert.equal((await f.read()).assets.gold.quote_status,'quoted');
 });

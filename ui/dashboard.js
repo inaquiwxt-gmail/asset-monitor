@@ -1,4 +1,4 @@
-import { CORE, INCOME, WATCH, SIGNALS, STORE, readBook, record, summarize, quoteDate } from './model.js';
+import { macroReadings, CORE, INCOME, WATCH, SIGNALS, STORE, readBook, record, summarize, quoteDate } from './model.js?v=3';
 
 const $ = id=>document.getElementById(id);
 const api='https://api.inaqui.cn/api/data';
@@ -48,11 +48,20 @@ function banner() {
   let title='暂无待处理档位，淡定等待';
   let desc=nearest?`${nearest.name} 距下一档最近，再跌 ${pct(nearest.distance)} 到 ${price(nearest,nearest.next.target)}${esc(nearest.a.unit)}`:'已触达的档位均已记录。';
   let tone='ok';
+  const observing=rank.filter(x=>x.watching);
+  if (observing.length) {
+    title=observing.map(x=>x.name).join('、')+' 进入观察区';
+    tone='urgent';
+  }
   if (mode==='snapshot'){title='快照中暂无待处理档位';tone='muted';}
   if (count){
     title=`${pending.length} 个标的 · ${count} 档待处理`;
     desc=pending.map(x=>`<button class="inline" data-panel="${x.key}">${x.name} · ${x.pending.map(t=>esc(String(t.tier||'档位').slice(0,2))+' '+t.dates.length+'/2').join('、')} ›</button>`).join(' ');
     tone='urgent';
+    if (pending.every(x=>x.pending.every(t=>!t.hit))) {
+      title='分笔记录待复核';
+      tone='muted';
+    }
   }
   if (issues.length && !count) {
     title=`${issues.length} 项行情待确认`;
@@ -76,12 +85,15 @@ function banner() {
 function row(x) {
   const {a,next,issue,distance,pending}=x;
   const change=issue?'—':signed(a.chg_pct);
-  const status=pending.length?`${pending.length} 档待处理`:issue || (distance==null?'已完成':`再跌 ${pct(distance)}`);
+  const status=pending.length && pending.every(t=>!t.hit)?'分笔待复核':pending.length?`${pending.length} 档待处理`:issue || (distance==null?'已完成':`再跌 ${pct(distance)}`);
+  const marker=x.watching?'观察中':x.swept?'已收回':'';
+  const retained=x.key==='gold' && issue && lastGold && !a.price;
+  const displayPrice=retained?num(lastGold.price):price(x);
   const target=next && (!issue || a.mode==='price') ? price(x,next.target) : '—';
   const steps=distance!=null && !pending.length ? `<span class="track"><i style="width:${Math.min(100,distance/15*100)}%"></i></span>`:'';
   return `<button class="market-row" data-panel="${x.key}">
-    <span class="ident">${icon(x.key)}<span><b>${x.name}</b><small>${shortDate(a.quote_time)}</small></span></span>
-    <span class="quote">${price(x)}<small class="mobile ${issue?'':cls(a.chg_pct)}">${change}</small></span>
+    <span class="ident">${icon(x.key)}<span><b>${x.name}</b><small class="${marker?'hot':''}">${retained?'上次有效报价':marker||shortDate(a.quote_time)}</small></span></span>
+    <span class="quote">${displayPrice}<small class="mobile ${issue?'':cls(a.chg_pct)}">${change}</small></span>
     <span class="desktop ${issue?'':cls(a.chg_pct)}">${change}</span><span>${target}</span>
     <span class="gap ${pending.length?'hot':issue?'dim':''}">${steps}${status}</span>${arrow}</button>`;
 }
@@ -131,10 +143,11 @@ function sentiment(full=false) {
   const gauge=(label,item,desc,max)=>`<div class="gauge">
     <div class="between"><span>${label}</span><span><b>${num(item?.value)}</b> <small>${esc(desc)}</small></span></div>
     ${Number.isFinite(item?.value)?`<div class="scale ${max===45?'vix':''}"><i style="left:${Math.max(0, Math.min(100,item.value/max*100))}%"></i></div>`:''}</div>`;
-  const gauges=gauge('A 股恐贪',c,c?.stale?'缓存回退':c?.desc,100)+gauge('美股 VIX',v,v?.quote_status==='fallback'?'历史收盘':v?.label,45);
-  if (!full) return `<section class="card sentiment"><div class="between"><h2>市场情绪</h2>${expand('sentiment')}</div>${gauges}</section>`;
+  const gauges=gauge('A 股恐贪',c,c?.stale?'缓存回退':c?.value==null?'待更新':c.value<25?'恐惧':c.value<40?'偏冷':c.value>=75?'贪婪':c.value>=60?'偏热':'中性',100)+gauge('美股 VIX',v,v?.quote_status==='fallback'?'历史收盘':v?.value==null?'待更新':v.value>=30?'高波动':v.value>=20?'波动升温':'波动较低',45);
+  const guide='<p class="legend">恐贪低于 25 偏恐惧，达到 75 偏贪婪。VIX 达到 20 波动升温，达到 30 进入高波动区，不能据此确认见底。</p>';
+  if (!full) return `<section class="card sentiment"><div class="between"><h2>市场情绪</h2>${expand('sentiment')}</div>${gauges}${guide}</section>`;
   const history=item=>['one_day','one_week','one_month','one_year'].map((k,i)=>metric(['昨日','一周前','一月前','一年前'][i],num(item?.changes?.[k],1))).join('');
-  return `${gauges}<p>恐贪 0 至 100，从极度恐惧到极度贪婪。VIX 在 45 以上时指针停在最右侧。</p>
+  return `${gauges}${guide}<p>恐贪 0 至 100，从极度恐惧到极度贪婪。VIX 在 45 以上时指针停在最右侧。</p>
     <h3>韭圈儿恐贪 · ${esc(c?.date)}</h3>
     <div class="metrics two spaced">${history(c)}${(c?.factors||[]).map(f=>metric(esc(f.label),esc(f.value)+esc(f.unit))).join('')}</div>
     <h3>VIX · ${shortDate(v?.quote_time)}</h3>
@@ -145,22 +158,73 @@ function sentiment(full=false) {
 
 
 function macro() {
-  const m=payload.macro||{},eb=m.eb_temp;
-  return `<section class="card macro"><div class="between"><h2>宏观指标</h2><small>利率数据 ${shortDate(m.bonds_date)}${m.bonds_stale?' · 缓存回退':''}</small></div>
-    <div class="metrics">
-     ${metric('美债 10Y',amount(m.us10y,2,'%'),signed(m.us10y_bp,0,' bp'))}
-     ${metric('实际利率',amount(m.us_real,2,'%'))}
-     ${metric('美元指数',num(m.dxy),signed(m.dxy_chg))}
-     ${metric('离岸人民币',num(m.usdcnh,4),signed(m.usdcnh_chg))}
-     ${metric('中债 10Y',amount(m.cn10y,2,'%'),signed(m.cn10y_bp,0,' bp'))}
-     ${metric('股债性价比',amount(eb?.score,0,' 分'),eb?.stale?'缓存回退':(eb?.prob_3y?'3 年胜率 '+esc(eb.prob_3y):esc(eb?.label)))}
-    </div></section>`;
+  const m=payload.macro||{};
+  const items=macroReadings(m,summary.snapshot?summary.stamp:Date.now());
+  return `<section class="card macro"><div class="between"><h2>宏观解读</h2><small>利率数据 ${shortDate(m.bonds_date)}${m.bonds_stale?' · 缓存回退':''}</small></div>
+    <div class="macro-grid">${items.map(item=>`<div class="reading">
+      <div class="between"><span>${esc(item.name)}</span><span class="tag">${summary.blocked?'暂停判断':esc(item.label)}</span></div>
+      <b>${amount(item.value,item.digits,item.unit)}</b> <small>${esc(item.delta)}</small>
+      <p>${summary.blocked?'等待行情恢复':esc(item.note)}</p><small>${esc(item.rule)}</small>
+    </div>`).join('')}</div>
+    <p class="legend">利率取近一年最多 250 个有效值的 20 / 80 分位。20 期变化以基点计，100 bp 为 1 个百分点。汇率和股债温度采用自定观察线，均不触发档位。</p>
+  </section>`;
 }
+
+function premiums() {
+  const rows=['spx','ndx'].map(key=>{
+    const x=summary.assets[key],q=x.a.qdii_etf;
+    const asOf=summary.snapshot?summary.stamp:Date.now();
+    const navAge=asOf-quoteDate(q?.nav_date+' 00:00:00');
+    const age=asOf-quoteDate(q?.quote_time);
+    const stale=summary.blocked||x.issue||!Number.isFinite(q?.premium_pct)||
+      !(navAge>=0 && navAge<=4*86400000 && age>=-300000 && age<=3*86400000);
+    const high=q?.premium_pct>=3;
+    return `<button data-panel="${key}"><b>${q?esc(q.ticker):x.name}</b>
+      <span class="${stale?'dim':high?'up':q.premium_pct>=1.5?'hot':''}">${stale?'待核实':signed(q.premium_pct,1)+(high?' 高溢价':q.premium_pct>=1.5?' 偏高':'')}</span>
+      <small>净值 ${shortDate(q?.nav_date)} <span>场内 ${shortDate(q?.quote_time)}</span></small></button>`;
+  });
+  return `<section class="premium"><b>跨境 ETF 估算溢价</b><div>${rows.join('')}</div>
+    <small>≥ 1.5% 偏高，≥ 3% 高溢价。未校正汇率和净值时差，请核对基金公告及停复牌状态。</small></section>`;
+}
+
+function insight(x) {
+  const {a,line,issue,key}=x;
+  const notes=[];
+  if (line && (a.mode==='price'||!issue)) {
+    const dd={spx:10,ndx:15,div_low:6}[key];
+    notes.push(`观察线 ${dd?'回撤 '+dd+'% · 约 ':''}${price(x,line)}${esc(a.unit)}${issue?' · 暂停判断':x.watching?' · 已进入':x.swept?' · 盘中触达后收回':''}`);
+    if (key==='div_low') notes.push('回撤 12% 复核'+(!issue && a.price<=a.peak*.88?' · 已进入':''));
+  }
+  if (key==='gold') {
+    const status={proxy:'主报价缺失，显示 518880 折算估价',fallback:a.quote_source==='SGE'?'显示上金所历史收盘':'显示历史折算价',missing:'主报价与备用数据均不可用',delayed:'主报价时间异常或更新延迟'};
+    notes.push(esc(status[a.quote_status]|| (a.gold_check==='recovered'?'单独重试后恢复主报价':'Au(T+D) 主报价'))+(issue?' · 不触发新档位':''));
+    if (a.recent?.length) { const d=a.recent.at(-1); notes.push('上金所 '+shortDate(d.date)+' 收盘 '+num(d.close)+' · 最低 '+num(d.low)); }
+    if (issue && lastGold && lastGold.quote_time!==a.quote_time) notes.push('上次有效主报价 '+num(lastGold.price)+' 元/克 · '+shortDate(lastGold.quote_time));
+  }
+  if (!issue && a.session_low>0 && a.session_low<=a.price) {
+    const touched=x.tiers.filter(t=>t.target>=a.session_low && a.price>t.target);
+    notes.push('本交易日最低 '+price(x,a.session_low)+(touched.length?' · 触达后收回 '+touched.map(t=>price(x,t.target)).join('、'):''));
+  }
+  const tr=a.trend;
+  if (tr && a.history_status==='ok') {
+    notes.push(`${shortDate(tr.date)} 收盘 · ${tr.reclaimed?'重新站上':tr.above?'位于':'低于'}20 日线 ${price(x,tr.ma20)} · 均线近 5 日 ${signed(tr.change5)}${tr.turned?' · 均线转平或向上':''}`);
+    notes.push(`前低 ${price(x,tr.floor)}${tr.recovered?' · 跌破后收复':!issue && a.price<tr.floor?' · 当前跌破':''}${tr.volume>0?' · 成交额为前 20 日均值的 '+num(tr.volume)+' 倍':''}`);
+  }
+  return notes;
+}
+
+function review(x) {
+  if (!x.a.recent?.length || WATCH.includes(x.key)) return '';
+  const rows=x.touches.slice().reverse().map(t=>`<div class="review"><b>${shortDate(t.date)} · ${price(x,t.target)}</b>
+    <span>${t.confirmed?'收盘确认':'盘中触达后收回'}</span><small>低 ${price(x,t.low)} · 收 ${price(x,t.close)}</small></div>`);
+  return `<h3>近期触达复盘</h3><p>${x.key==='gold'?'上金所 Au(T+D)':'日线'} · 截至 ${shortDate(x.a.recent.at(-1).date)} 的 ${x.a.recent.length} 个已采集交易日，含观察线。日线不提供首次触达时刻。</p>${rows.join('')||'<small>已采集日线中没有触达记录</small>'}`;
+}
+
 function home(){
   return `${banner()}<div class="columns">
     <section class="card monitor"><div class="between"><h2>档位监控</h2><small>待办优先 · 按距离排序</small></div>
       <div class="market-row labels"><span>标的</span><span>现价</span><span class="desktop">涨跌幅</span><span>下一档</span><span>距下一档</span><span></span></div>
-      ${summary.rank.map(row).join('')}
+      ${summary.rank.map(row).join('')}${premiums()}
     </section>
     <aside>${holdings()}${sentiment()}</aside>
   </div>${macro()}${strategy()}`;
@@ -170,6 +234,7 @@ function tierList(x) {
     const condition=x.a.mode==='price'?`≤ ${price(x,t.target)}${esc(x.a.unit)}`:`回撤 ${num(t.dd*100,0)}% · 约 ${price(x,t.target)}`;
     const n=t.dates.length;
     const dates=n===2 && t.dates.every(d=>d===null)?'旧版已勾选':t.dates.map(d=>d||'旧版').join('、');
+    const follow=n===1 && t.dates[0] ? quoteDate(t.dates[0]+' 00:00:00')+7*86400000 : null;
     const state=n===2?'已完成':n===1?(t.hit?'待完成':x.issue?'待核对':'已离开档位'):x.issue?'待确认':t.hit?'已触达':'未触达';
     const key=esc(t.ex_key);
     return `<div class="tier ${t.pending?'pending':''}"><div>
@@ -202,9 +267,9 @@ function assetCard(x,details=false) {
     <span class="right"><b class="value">${price(x)}</b><small class="${issue?'':cls(a.chg_pct)}">${issue||signed(a.chg_pct)}</small></span></div>`;
   const rangeHtml=Number.isFinite(range)?`<div class="range"><i style="left:${Math.max(0,Math.min(100,range))}%"></i></div><div class="between"><small>低 ${low}</small><small>250 日区间 ${pct(range)}</small><small>高 ${high}</small></div>`:'';
   const basis=({previous:'前收参考价',current:'当前价格',constant:'固定系数'})[a.history_basis];
-  const notes=[
+  const notes=[...insight(x),
     r?`${esc(r.label)} ${esc(r.prefix)}${num(r.price,r.dec)}　${signed(r.chg_pct)}`:'',
-    q?`${esc(q.ticker)} 估算溢价 <b class="${q.premium_pct>3?'up':q.premium_pct>1.5?'hot':''}">${signed(q.premium_pct,1)}</b> · 净值日 ${esc(q.nav_date)||'未知'}`:'',
+    q?`${esc(q.ticker)} 估算溢价 <b class="${q.premium_pct>=3?'up':q.premium_pct>=1.5?'hot':''}">${signed(q.premium_pct,1)}</b> · 净值日 ${esc(q.nav_date)||'未知'}`:'',
     key==='gold'?(a.history_source==='518880_scaled'?`历史区间按 518880 折算 · ${basis||'估算值'}`:'旧版历史基准，来源待核对'):'',
     a.history_status && a.history_status!=='ok'?'历史基准待更新':'',
   ].filter(Boolean);
@@ -218,7 +283,7 @@ function assetCard(x,details=false) {
     </div>
     ${!watch && !details ? ladder(x) : ''}
     ${notes.length?`<div class="note">${notes.join('<br>')}</div>`:''}
-    ${details?`<p>报价来源 ${esc(a.quote_source||'旧版接口')} · ${esc(a.quote_time||'时间未知')}<br>区间高点 ${high}（${shortDate(a.peak_date)}）· 低点 ${low}（${shortDate(a.low_date)}）<br>年线 ${num(a.ma250,a.dec)} · 基准日 ${esc(a.history_date||payload.peaks_updated?.slice(0,10)||'未知')}</p>
+    ${details?`${review(x)}<p>报价来源 ${esc(a.quote_source||'旧版接口')} · ${esc(a.quote_time||'时间未知')}<br>区间高点 ${high}（${shortDate(a.peak_date)}）· 低点 ${low}（${shortDate(a.low_date)}）<br>年线 ${num(a.ma250,a.dec)} · 基准日 ${esc(a.history_date||payload.peaks_updated?.slice(0,10)||'未知')}</p>
       ${q?`<p>场内价 ${num(q.price,3)} · 估算净值 ${num(q.est_iopv,4)}。使用已披露净值和指数单日变动估算，未校正汇率及多日时间差。</p>`:''}
       ${watch?'':`<h3>分笔记录</h3>${tierList(x)}`}
       <details><summary>个人策略假设</summary><p>${[a.anchor_label,a.dca_text,a.note,...x.tiers.map(t=>t.tier+' · '+t.desc)].filter(Boolean).map(esc).join('<br>')}</p></details>`
@@ -229,8 +294,15 @@ function assetsPage(){
   return [[CORE,'核心资产'],[INCOME,'红利压舱池'],[WATCH,'战略资源观察池']].map(([keys,label])=>
     `<h2 class="group">${label}</h2><div class="pair">${keys.map(k=>assetCard(summary.assets[k])).join('')}</div>`).join('')+strategy();
 }
+function archive(){
+  const rows=Object.entries(book).filter(([key,dates])=>key.startsWith('div_100_')&&dates.length);
+  if (!rows.length) return '';
+  return `<section class="card"><h2>红利低波100 · 159307 历史记录</h2><p>已停止监控，旧记录仅供查阅。</p>
+    ${rows.map(([key,dates])=>`<p>${esc(key.replace('div_100_dd','回撤 '))}% · ${dates.map(d=>esc(d||'旧版')).join('、')}</p>`).join('')}</section>`;
+}
 function bookPage(){
   return `<div class="book-title"><h1>执行记录</h1><p>每档分两笔，按北京时间记录。补记仅用于已完成的操作，撤销会移除最近一笔。旧版勾选按整档完成读取。</p></div>
+    ${archive()}
     <div class="pair">${summary.rank.map(x=>`<section class="card log"><div class="between"><h2 class="ident">${icon(x.key)}${x.name}</h2>${expand(x.key)}</div>${tierList(x)}</section>`).join('')}</div>`;
 }
 function strategy(){
@@ -238,7 +310,8 @@ function strategy(){
     <p>周金涛四周期框架 · ${esc(payload.cycle_tag)}。以下为个人研究假设，和行情分开展示。</p>
     <p>A500 参考 4615 点，黄金参考 735 元/克。美股、红利按近 250 日收盘高点回撤分档。每档分两笔，间隔 1–2 周观察。A 股恐贪低于 25 或 VIX 达到 30 时作为情绪参考。</p>
     <p>原观察窗口为 2027 年一季度末至三季度。结合持仓估算、美债 10 年期收益率与情绪变化复查，预设日期不参与触发判断。</p>
-    <p>统计来源为公开行情和第三方估算。交易时段按工作日近似判断，未纳入节假日，休市期间可能提示待确认。旧版接口无法区分黄金主报价与代理报价，因此该项会等待来源确认。</p></details>`;
+    <p>提前观察线为 A500 4750 点、黄金 760 元/克、标普回撤 10%、纳指回撤 15%、红利回撤 6%。观察和历史触达不计入执行，复盘数据以已采集交易日为准。</p>
+    <p>统计来源为公开行情和第三方估算。交易时段按工作日近似判断，未纳入节假日，休市期间可能提示待确认。黄金日间连续交易，主报价延迟、缺失或使用替代价时暂停触发。</p></details>`;
 }
 
 function panelContents() {
@@ -250,6 +323,7 @@ function panelContents() {
 function render(){
   if (!payload) return;
   summary=summarize(payload,book,mode);
+  if (mode==='live' && !summary.assets.gold.issue) lastGold=payload.assets.gold;
   const source=mode==='live'?(summary.blocked?'更新超时':summary.issues.length?'部分待确认':'行情已更新'):
     ({preview:'本地示例',syncing:'同步中',offline:'连接中断',snapshot:'静态快照'})[mode];
   $('source').innerHTML=`<strong class="${mode==='live'&&!summary.issues.length?'down':''}">${source}</strong><small>${shortDate(payload.updated_at)}</small>`;
@@ -312,6 +386,7 @@ async function readData(url,timeout) {
     return data;
   } finally {clearTimeout(id);}
 }
+let lastGold;
 function display(data,state){
   payload=data;
   mode=state;
