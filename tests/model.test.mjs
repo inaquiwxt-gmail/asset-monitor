@@ -1,0 +1,222 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import {
+  LEGACY, STORE, beijingDay, quoteDate, quoteIssue, readBook, record, summarize,
+} from '../ui/model.js';
+
+const day = '2026-12-23';
+const now = Date.parse(day + 'T10:00:00+08:00');
+const minute = 60_000;
+const later = '2026-12-30';
+
+// Fixed excerpt of the December snapshot. The scheduled refresh of latest.json
+// must not affect tests. US quotes are from the preceding New York close.
+function fixture() {
+  const rows = [
+    ['a500', 'sh000510', 4720.6593, 6373.56, 'price', [4620, 4330, 4000]],
+    ['gold', 'gds_AUTD', 778.1, 1243.02, 'price', [745, 680]],
+    ['spx', 'gb_inx', 7318.0698, 7818.93, 'dd', [15, 20, 28]],
+    ['ndx', 'gb_ndx', 27528.2557, 31224.69, 'dd', [22, 28, 35]],
+    ['div_low', 'sh512890', 1.246, 1.271, 'dd', [8, 15]],
+    ['div_100', 'sz159307', 1.075, 1.089, 'dd', [8, 15]],
+    ['res_metal', 'sh516650', 1.347, 2.541, 'watch', []],
+    ['res_rare', 'sh516150', 1.36, 2.307, 'watch', []],
+  ];
+  const assets = {};
+  for (const [key, source, price, peak, mode, levels] of rows) {
+    assets[key] = {
+      key, mode, price, peak, quote_status: 'quoted', quote_source: source, history_status: 'ok',
+      quote_time: day + (source.startsWith('gb_') ? ' 05:00:00' : ' 10:00:00'),
+      trig_list: levels.map((level, i) => ({
+        tier: ['一档', '二档', '三档'][i], ex_key: key + '_' + (mode === 'dd' ? 'dd' : '') + level,
+        [mode]: mode === 'dd' ? level / 100 : level,
+      })),
+    };
+  }
+  return { schema_version: 2, updated_at: day + ' 10:00:00 CST', peaks_updated: day + 'T09:00:00+08:00', assets };
+}
+const view = (data, book = {}, mode = 'live', at = now) => summarize(data, book, mode, at);
+const keys = rows => rows.map(row => row.key);
+
+test('rank six valid signals by remaining drop, excluding observation-only assets', () => {
+  const data = fixture();
+  data.assets.res_rare.price = null;
+  const s = view(data);
+  assert.equal(s.count, 0);
+  assert.equal(s.issues.length, 0);
+  assert.deepEqual(keys(s.rank), ['a500', 'gold', 'div_low', 'div_100', 'spx', 'ndx']);
+  assert.equal(s.nearest.key, 'a500');
+  assert.equal(s.nearest.distance.toFixed(1), '2.1');
+});
+
+test('a gap down keeps the first tier pending even after marking only the deeper tier complete', () => {
+  const data = fixture();
+  data.assets.a500.price = 4300;
+  data.assets.a500.trig_hit = data.assets.a500.trig_list[1];
+  const gap = view(data);
+  assert.equal(gap.count, 2);
+  assert.deepEqual(keys(gap.pending), ['a500']);
+  assert.equal(gap.assets.a500.next.target, 4000);
+  const done = record(record({}, 'a500_4330', false, day), 'a500_4330', false, later);
+  const s = view(data, done);
+  assert.equal(s.count, 1);
+  assert.deepEqual(s.assets.a500.pending.map(t => t.ex_key), ['a500_4620']);
+  assert.equal(s.rank[0].key, 'a500');
+});
+
+test('a partially recorded tier survives a rebound, completion and undo are bounded', () => {
+  const data = fixture();
+  const key = 'a500_4620';
+  const first = record({}, key, false, day);
+  assert.deepEqual(first[key], [day]);
+  const rebound = view(data, first);
+  assert.equal(rebound.count, 1);
+  assert.equal(rebound.assets.a500.pending[0].hit, false);
+  const second = record(first, key, false, later);
+  assert.deepEqual(second[key], [day, later]);
+  assert.deepEqual(first[key], [day]);
+  assert.deepEqual(record(second, key, false, later), second);
+  assert.equal(view(data, second).count, 0);
+  assert.equal(view(data, second).assets.a500.next.target, 4330);
+  const undo = record(second, key, true);
+  assert.deepEqual(undo, first);
+  assert.equal(view(data, undo).count, 1);
+  assert.deepEqual(record(undo, key, true)[key], []);
+});
+
+test('v1 checks map to two undated entries without resurrecting records after a v2 undo', () => {
+  const saved = new Map([[LEGACY, JSON.stringify({ a500_4620: true, a500_4330: false })]]);
+  const storage = { getItem: key => saved.get(key) ?? null };
+  const old = readBook(storage);
+  assert.deepEqual(old.a500_4620, [null, null]);
+  assert.equal(old.a500_4330, undefined);
+  assert.equal(readBook(storage, STORE + '_preview').a500_4620, undefined);
+  saved.set(STORE, JSON.stringify(record(old, 'a500_4620', true)));
+  assert.deepEqual(readBook(storage).a500_4620, [null]);
+  saved.set(STORE, '{"a500_4620":["bad-date"]}');
+  assert.throws(() => readBook(storage));
+});
+
+test('both requests failing, first sync and expired live payloads suspend new hits', () => {
+  const data = fixture();
+  data.assets.a500.price = 4300;
+  for (const s of [view(data, {}, 'offline'), view(data, {}, 'syncing'), view(data, {}, 'live', now + 6 * minute)]) {
+    assert.ok(s.blocked);
+    assert.equal(s.issues.length, 6);
+    assert.equal(s.count, 0);
+    assert.ok(!s.nearest);
+  }
+  const historical = view(data, {}, 'snapshot', now + 24 * 60 * minute);
+  assert.ok(historical.snapshot);
+  assert.equal(historical.count, 2);
+  assert.equal(historical.stamp, now);
+});
+
+test('partial outages suppress bad quotes without hiding valid hits', () => {
+  const data = fixture();
+  const a = data.assets;
+  Object.assign(a.gold, { price: 600, quote_status: 'proxy' });
+  Object.assign(a.a500, { price: 4300, quote_status: 'fallback' });
+  a.ndx.price = null;
+  a.spx.peak = null;
+  Object.assign(a.div_low, { price: 0.9, history_status: 'stale' });
+  a.div_100.price = 1;
+  const s = view(data);
+  assert.equal(s.issues.length, 5);
+  assert.equal(s.count, 1);
+  assert.equal(s.rank[0].key, 'div_100');
+  assert.ok(s.issues.every(x => x.distance === null && !x.pending.length));
+});
+
+test('an old baseline blocks only drawdown rules, a missing tier list cannot mean clear', () => {
+  const data = fixture();
+  data.peaks_updated = '2026-12-15 10:00:00 CST';
+  data.assets.gold.trig_list = [];
+  data.assets.a500.price = 4620;
+  const s = view(data);
+  assert.equal(s.issues.length, 5);
+  assert.equal(s.count, 1);
+  assert.equal(s.pending[0].key, 'a500');
+});
+
+test('compare unrounded prices and tolerate floating point noise at exact drawdown boundaries', () => {
+  const data = fixture();
+  Object.assign(data.assets.spx, { peak: 100, price: 85.001, drawdown: 15 });
+  Object.assign(data.assets.div_low, { peak: 1.14, price: 0.969 });
+  const s = view(data);
+  assert.equal(s.assets.spx.pending.length, 0);
+  assert.equal(s.assets.div_low.pending.length, 2);
+  data.assets.spx.price = 85;
+  assert.equal(view(data).assets.spx.pending.length, 1);
+});
+
+test('CST and ISO timestamps use Beijing time independent of browser timezone', () => {
+  assert.equal(quoteDate(day + ' 10:00:00 CST'), now);
+  assert.equal(quoteDate(day + 'T02:00:00Z'), now);
+  assert.equal(beijingDay(Date.parse('2026-12-22T16:01:00Z')), day);
+  assert.ok(Number.isNaN(quoteDate(day)));
+});
+
+test('live sessions reject intraday quotes over 15 minutes old and implausible future dates', () => {
+  const { a500, gold, spx } = fixture().assets;
+  assert.equal(quoteIssue(a500, 'a500', now + 15 * minute), '');
+  assert.ok(quoteIssue(a500, 'a500', now + 16 * minute));
+  assert.ok(quoteIssue(gold, 'gold', now + 16 * minute));
+  assert.ok(quoteIssue(a500, 'a500', now - 6 * minute));
+  assert.ok(quoteIssue(spx, 'spx', Date.parse(day + 'T23:00:00+08:00')));
+});
+
+test('on weekends use the most recent close in each market’s local timezone', () => {
+  const sunday = Date.parse('2026-12-20T14:00:00+08:00');
+  const { a500, spx } = fixture().assets;
+  a500.quote_time = '2026-12-18 15:00:00';
+  spx.quote_time = '2026-12-19 05:00:00';
+  assert.equal(quoteIssue(a500, 'a500', sunday), '');
+  assert.equal(quoteIssue(spx, 'spx', sunday), '');
+  a500.quote_time = '2026-12-18 11:30:00';
+  spx.quote_time = '2026-12-18 05:00:00';
+  assert.ok(quoteIssue(a500, 'a500', sunday));
+  assert.ok(quoteIssue(spx, 'spx', sunday));
+});
+
+test('gold freshness covers the overnight session, lunch and the afternoon close', () => {
+  const { gold } = fixture().assets;
+  for (const [clock, fresh, stale] of [
+    ['01:45:00', '01:40:00', '15:30:00'],
+    ['12:30:00', '11:30:00', '15:30:00'],
+    ['18:30:00', '15:30:00', '23:30:00'],
+  ]) {
+    const at = Date.parse(day + 'T' + clock + '+08:00');
+    gold.quote_time = day + ' ' + fresh;
+    assert.equal(quoteIssue(gold, 'gold', at), '', clock);
+    gold.quote_time = '2026-12-22 ' + stale;
+    assert.ok(quoteIssue(gold, 'gold', at), clock);
+  }
+});
+
+test('new sessions reject the preceding close and the lunch break, even inside the first 15 minutes',()=>{
+  const {a500}=fixture().assets;
+  for(const [nowStr,previous] of [
+    ['09:31:00','2026-12-22 15:00:00'],
+    ['13:04:00',day+' 11:30:00'],
+    ['15:17:00',day+' 14:45:00'],
+  ]){
+    const asOf=quoteDate(day+' '+nowStr);
+    a500.quote_time=previous;
+    assert.equal(quoteIssue(a500,'a500',asOf),'报价待更新');
+  }
+});
+
+test('legacy gold and malformed rules cannot give a false all-clear',()=>{
+  const data=fixture();
+  delete data.schema_version;
+  delete data.assets.gold.quote_status;
+  data.assets.gold.price=675;
+  delete data.assets.a500.trig_list[0].tier;
+  for (const mode of ['live','snapshot']) {
+    const result=view(data,{},mode);
+    assert.equal(result.count,0);
+    assert.equal(result.assets.gold.issue,'来源待确认');
+    assert.equal(result.assets.a500.issue,'档位缺失');
+  }
+});
