@@ -15,9 +15,9 @@ def build(snapshot=ROOT / 'data/latest.json'):
     model = read('ui/model.js').replace('export ', '')
     ui = read('ui/dashboard.js').split('\n', 1)[1]
     script = f'window.assetMonitorPreview={data};\n{model}\n{ui}'
-    html = read('index.html').replace('<link rel="stylesheet" href="./ui/dashboard.css">',
+    html = read('index.html').replace('<link rel="stylesheet" href="./ui/dashboard.css?v=3">',
                                       '<style>\n' + read('ui/dashboard.css') + '</style>')
-    return html.replace('<script type="module" src="./ui/dashboard.js"></script>',
+    return html.replace('<script type="module" src="./ui/dashboard.js?v=3"></script>',
                         '<script>\n' + script + '\n</script>')
 
 

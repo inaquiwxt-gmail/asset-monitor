@@ -15,11 +15,11 @@ const ASSETS = {
     pool: 'core', mode: 'price', unit: '', prefix: '', dec: 1,
     sina_code: 'sh000510', kline_src: ['qq_a', 'sh000510'],
     ref_sina: 'sz159352', ref_label: '159352', ref_prefix: '¥', ref_dec: 3,
-    anchor_label: '国家队11月政策底锚 (4615)',
-    dca_text: '观望不追 · 急跌分2笔跟国家队',
+    anchor_label: '11 月收盘前低参考（4615）',
+    dca_text: '4750 点进入观察区',
     triggers: [
-      { id: '4620', tier: '一档加仓', weight: '35%', price: 4620, tag: '政策底', desc: '回踩11月政策底(4615)，与国家队同起跑线' },
-      { id: '4330', tier: '二档加仓', weight: '40%', price: 4330, tag: '市场底', desc: '击穿政策底-6%，国家队放量强托主力区' },
+      { id: '4620', tier: '一档加仓', weight: '35%', price: 4620, tag: '前低', desc: '复核 11 月收盘前低附近表现' },
+      { id: '4330', tier: '二档加仓', weight: '40%', price: 4330, tag: '市场底', desc: '较前低再低约 6%' },
       { id: '4000', tier: '三档加仓', weight: '25%', price: 4000, tag: '极端/右侧', desc: '极端黑天鹅坑（或放量站稳5100+PPI拐头右侧补）' },
     ],
     note: '单日急跌 -2%~-3% 砸向档位时，盘中/尾盘可先打一半，防次日填坑',
@@ -31,13 +31,13 @@ const ASSETS = {
     sina_code: 'gds_AUTD', sina_fallback: 'sh518880',
     kline_src: ['qq_gold', 'sh518880'],
     ref_sina: 'hf_XAU', ref_label: '伦敦金', ref_prefix: '$', ref_dec: 1,
-    anchor_label: '央行11月扫货铁底锚 (735元/克)',
-    dca_text: '760–800元 震荡慢吸 · 等大档加仓',
+    anchor_label: '个人参考价 735 元/克',
+    dca_text: '760 元进入观察区',
     triggers: [
-      { id: '745', tier: '一档加仓', weight: '50%', price: 745, tag: '央行铁底', desc: '贴近央行11月单月大买20吨成本带(735元/$3534)' },
+      { id: '745', tier: '一档加仓', weight: '50%', price: 745, tag: '个人参考', desc: '低于 760 元观察线，复核当日收盘' },
       { id: '680', tier: '二档加仓', weight: '50%', price: 680, tag: '深洗/降息', desc: '击穿前低极端洗盘（或美联储正式降息右侧补）' },
     ],
-    note: '紧盯顶部美债10Y实际利率；实际利率拐头向下是黄金右侧主升发令枪',
+    note: '同时跟踪美国实际利率和汇率变化，单一指标无法确认转折',
   },
   spx: {
     name: '标普500',
@@ -267,9 +267,9 @@ async function cachedEdgeResponse(ctx, origin, cacheKey, ttlSec, producer) {
   return { ...res, edgeCache: 'miss' };
 }
 
-async function fetchSinaBatch(codes) {
+async function fetchSinaBatch(codes, timeout = 8000) {
   const url = `https://hq.sinajs.cn/list=${codes.join(',')}`;
-  const res = await fetchWithTimeout(url, { Referer: 'https://finance.sina.com.cn' }, 8000);
+  const res = await fetchWithTimeout(url, { Referer: 'https://finance.sina.com.cn' }, timeout);
   const buf = await res.arrayBuffer();
   let text;
   try {
@@ -337,7 +337,7 @@ async function fetchSinaBatch(codes) {
           price,
           prev: chgPct !== -100 ? round(price / (1 + chgPct / 100), 4) : price,
           chg_pct: round(chgPct, 2),
-          quote_time: fs[3].trim(),
+          session_low: Number(fs[7]), quote_time: fs[3].trim(),
         };
       } else if (code.startsWith('gds_') || code.startsWith('hf_')) {
         if (fs.length < 8) continue;
@@ -347,7 +347,7 @@ async function fetchSinaBatch(codes) {
         const dt = (fs[12] || '').trim();
         const tm = (fs[6] || '').trim();
         out[code] = {
-          name: (fs[13] || code).trim(),
+          name: (fs[13] || code).trim(), session_low: Number(fs[5]),
           price,
           prev,
           chg_pct: validPrice(prev) ? round(((price - prev) / prev) * 100, 2) : null,
@@ -368,7 +368,7 @@ async function fetchSinaBatch(codes) {
           price,
           prev,
           chg_pct: validPrice(prev) ? round(((price - prev) / prev) * 100, 2) : null,
-          amount_yi: round(amountYuan / 1e8, 2),
+          session_low: Number(fs[5]), amount_yi: round(amountYuan / 1e8, 2),
           quote_date: dt,
           quote_time: `${dt} ${tm}`.trim(),
         };
@@ -378,6 +378,93 @@ async function fetchSinaBatch(codes) {
     }
   }
   return out;
+}
+
+// A batch may succeed with an empty or malformed individual symbol.
+function goldProblem(q) {
+  if (!q) return 'missing';
+  const stamp = Date.parse(q.quote_time.replace(' ', 'T') + '+08:00');
+  if (!Number.isFinite(stamp) || stamp > Date.now() + 300000) return 'timestamp';
+  const { weekday: w, mins: m } = nowCstParts();
+  const weekday=w>=1 && w<=5;
+  const midnight=Math.floor((Date.now()+28800000)/DAY_MS)*DAY_MS-28800000;
+  const older=(minute, days=0)=>stamp<midnight-days*DAY_MS+minute*60000;
+  const stale=Date.now()-stamp>900000;
+  if (w>=2 && w<=6 && m<=150) return stale?'delayed':'';
+  if (weekday && m>=1200) return stale || older(1200)?'delayed':'';
+  if (weekday && m>930) return older(928)?'delayed':'';
+  if (weekday && m>=540) return stale || older(540)?'delayed':'';
+  return older(148,w===0?1:w===1?2:0)?'delayed':'';
+}
+
+async function goldRetry(quotes) {
+  const reason = goldProblem(quotes.gds_AUTD);
+  if (!reason) return quotes;
+  try {
+    const retry = (await fetchSinaBatch(['gds_AUTD'], 2500)).gds_AUTD;
+    if (!goldProblem(retry)) quotes.gds_AUTD = { ...retry, retried: true };
+  } catch { /* retain the original timestamp for diagnostics */ }
+  const remaining = goldProblem(quotes.gds_AUTD);
+  console.log(JSON.stringify({ tag: 'gold_retry', reason, result: remaining || 'recovered' }));
+  return quotes;
+}
+
+// Only exchange-published Au(T+D) rows can confirm gold at the close.
+async function goldCloses(prior) {
+  const end = nowCstParts().date;
+  const start = new Date(Date.parse(end) - 10 * DAY_MS).toISOString().slice(0, 10);
+  try {
+    const url = 'https://www.sge.com.cn/sjzx/quotation_daily_new?end_date=' + end + '&start_date=' + start;
+    const html = await (await fetchWithTimeout(url, {}, 4500)).text();
+    for (const row of html.split('</tr>')) {
+      if (!row.includes('Au(T+D)')) continue;
+      const fields = [...row.replace(/<!--[\s\S]*?-->/g, '').matchAll(/<td[^>]*>\s*([^<]*)<\/td>/gi)].map(m=>m[1].trim());
+      const [date,code,,,lo,cl] = fields;
+      const low = Number(lo), close = Number(cl);
+      if (code !== 'Au(T+D)' || !/^\d{4}-\d{2}-\d{2}$/.test(date) || date < start || date > end ||
+          (date === end && nowCstParts().mins < 930) || !validPrice(low) || !validPrice(close) || low > close) continue;
+      return [...(prior || []).filter(x=>x.date!==date), {date, low, close}]
+        .sort((a,b)=>a.date.localeCompare(b.date)).slice(-10);
+    }
+  } catch { /* use earlier confirmed rows without changing their dates */ }
+  return prior || [];
+}
+
+function dailyReview(rows, us) {
+  // Keep only completed sessions. A request during trading can contain a partial final bar.
+  const parts = new Intl.DateTimeFormat('en-CA',{ timeZone:us?'America/New_York':'Asia/Shanghai',
+    year:'numeric', month:'2-digit',day:'2-digit',hour:'2-digit',hourCycle:'h23' }).formatToParts(Date.now());
+  const { year, month, day, hour } = Object.fromEntries(parts.map(x=>[x.type,x.value]));
+  const today = [year,month,day].join('-');
+  const done = rows.filter(r=>r.date < today || (r.date === today && +hour >= (us ? 16 : 15)));
+  const closes = done.map(r=>r.close);
+  const mean = arr=>arr.reduce((a,b)=>a+b,0)/arr.length;
+  const recent = [];
+  for (let i=Math.max(249,done.length-10);i<done.length;i++) {
+    const { date, low, close } = done[i];
+    recent.push({date, low: validPrice(low) && low<=close ? low : null, close,
+      peak:Math.max(...closes.slice(i-249,i+1))});
+  }
+  if (done.length < 251) return { recent };
+  const ma20 = mean(closes.slice(-20));
+  const prior = mean(closes.slice(-21,-1));
+  const before = mean(closes.slice(-26,-6));
+  const floor = Math.min(...closes.slice(-251,-1));
+  const vol = done.slice(-21,-1).map(r=>r.amount_yi);
+  return {recent, trend: {date:done.at(-1).date, ma20:round(ma20,4),
+    change5:round((ma20/mean(closes.slice(-25,-5))-1)*100,2),
+    reclaimed:closes.at(-2)<=prior && closes.at(-1)>ma20,
+    turned:prior<before && ma20>=mean(closes.slice(-25,-5)),
+    above:closes.at(-1)>ma20, floor, recovered:done.at(-1).low<floor && closes.at(-1)>=floor,
+    volume:vol.every(validPrice) && validPrice(done.at(-1).amount_yi) ? round(done.at(-1).amount_yi/mean(vol),2) : null }};
+}
+
+function rateContext(series, key) {
+  const a = series.map(r=>r[key]).filter(v=>v!=null && v!=='' && Number.isFinite(+v)).map(Number).slice(-250);
+  if (a.length < 60) return null;
+  const sorted = [...a].sort((x,y)=>x-y);
+  const quantile = p=>round(sorted[Math.floor((a.length-1)*p)],2);
+  return { count:a.length, low:quantile(0.2), high:quantile(0.8), bp20:round((a.at(-1)-a.at(-21))*100,1) };
 }
 
 async function fetchQqKline(kind, symbol, days = 260) {
@@ -487,8 +574,10 @@ async function computePeaks(quotes, stale) {
         if (history) history.history_basis = basis;
         return [key, history];
       }
-      const rows = await fetchQqKline(kind, sym, 260);
-      return [key, summarizeKline(rows, 250)];
+      const rows = await fetchQqKline(kind, sym, 265);
+      const history = summarizeKline(rows, 250);
+      if (history) Object.assign(history, dailyReview(rows, kind === 'qq_us'));
+      return [key, history];
     } catch (e) {
       console.log(JSON.stringify({ level: 'warn', tag: 'kline_asset', key, err: String(e) }));
       return [key, null];
@@ -611,7 +700,7 @@ async function fetchJiuquanMacroAndNt() {
   let bonds = null;
   if (dBonds?.latest) {
     const lat = dBonds.latest;
-    const ser = dBonds.series || [];
+    const ser = Array.isArray(dBonds.series) ? dBonds.series : [];
     const prev = ser.length >= 2 ? ser[ser.length - 2] : {};
     const us10 = lat.us_yield != null ? Number(lat.us_yield) : null;
     const us10Prev = prev.us_yield != null ? Number(prev.us_yield) : null;
@@ -620,6 +709,7 @@ async function fetchJiuquanMacroAndNt() {
     const cn10Prev = prev.china != null ? Number(prev.china) : null;
     bonds = {
       date: lat.date || '',
+      ranges: {us10y: rateContext(ser,'us_yield'), us_real: rateContext(ser,'us'), cn10y: rateContext(ser,'china')},
       us10y: us10 != null ? round(us10, 2) : null,
       us10y_bp: us10 != null && us10Prev != null ? round((us10 - us10Prev) * 100, 1) : null,
       us_real: usReal != null ? round(usReal, 2) : null,
@@ -761,8 +851,9 @@ async function buildPayload(env, ctx) {
   const quotesPromise = fetchSinaBatch([...codeSet].sort()).catch((e) => {
     console.log(JSON.stringify({ level: 'error', tag: 'sina_batch', err: String(e) }));
     return {};
-  });
-  const macroNtPromise = kvCachedJson(env, ctx, 'jiuquan-macro-nt-v2', 900, async (stale) => {
+  }).then(goldRetry);
+  const closesPromise = kvCachedJson(env, ctx, 'gold-close-v1', 3600, goldCloses);
+  const macroNtPromise = kvCachedJson(env, ctx, 'jiuquan-macro-nt-v3', 900, async (stale) => {
     const fresh = await fetchJiuquanMacroAndNt();
     for (const key of Object.keys(fresh)) fresh[key] = keepSeries(fresh[key], stale?.[key]);
     return fresh;
@@ -771,12 +862,12 @@ async function buildPayload(env, ctx) {
   const peaksTtl = data => Object.keys(ASSETS).every(
     key => historyStatus(data.assets?.[key] || {}, cst.date) === 'ok',
   ) ? 43200 : 1800;
-  const peaksPromise = kvCachedJson(env, ctx, 'peaks-250d-v3', peaksTtl, async (stale) => {
+  const peaksPromise = kvCachedJson(env, ctx, 'peaks-250d-v4', peaksTtl, async (stale) => {
     const q = await quotesPromise;
     return computePeaks(q, stale);
   });
 
-  const [quotes, peaksRes, jqRes] = await Promise.all([quotesPromise, peaksPromise, macroNtPromise]);
+  const [quotes, peaksRes, jqRes, closes] = await Promise.all([quotesPromise, peaksPromise, macroNtPromise, closesPromise]);
   const peaks = peaksRes.data;
   const jq = jqRes.data;
 
@@ -789,12 +880,14 @@ async function buildPayload(env, ctx) {
     const pk = assetsPk[key] || {};
     const q = quotes[cfg.sina_code];
     const proxy = !q && cfg.sina_fallback ? quotes[cfg.sina_fallback] : null;
-    const close = validPrice(pk.prev_close) ? pk.prev_close : null;
+    const official = key==='gold' ? closes.data?.at(-1) : null;
+    const close = official?.close ?? (validPrice(pk.prev_close) ? pk.prev_close : null);
     const price = q ? q.price : proxy ? round(proxy.price * GOLD_PROXY_SCALE, 2) : close;
-    const status = q ? 'quoted' : proxy ? 'proxy' : close != null ? 'fallback' : 'missing';
-    const source = q ? cfg.sina_code : proxy ? cfg.sina_fallback : close != null ? 'prev_close' : '';
+    const goldIssue = key === 'gold' ? goldProblem(q) : '';
+    const status = q ? (goldIssue ? 'delayed' : 'quoted') : proxy ? 'proxy' : close != null ? 'fallback' : 'missing';
+    const source = q ? cfg.sina_code : proxy ? cfg.sina_fallback : official ? 'SGE' : close != null ? 'prev_close' : '';
     const chgPct = q?.chg_pct ?? null;
-    const quoteTime = (q || proxy)?.quote_time ?? (close != null ? pk.prev_date || '' : '');
+    const quoteTime = (q || proxy)?.quote_time ?? (close != null ? official?.date || pk.prev_date || '' : '');
     const history = historyStatus(pk, cst.date);
     const canEvaluate = status === 'quoted' && (cfg.mode === 'price' || (cfg.mode === 'dd' && history === 'ok'));
 
@@ -819,7 +912,7 @@ async function buildPayload(env, ctx) {
         const estIopv = idxDt && navDt && idxDt > navDt ? navVal * (1 + chgPct / 100) : navVal;
         const prem = estIopv > 0 ? round(((eq.price - estIopv) / estIopv) * 100, 2) : null;
         qdiiEtf = {
-          ticker,
+          ticker, quote_time: eq.quote_time,
           price: eq.price,
           nav: navVal,
           nav_date: navDt,
@@ -880,6 +973,10 @@ async function buildPayload(env, ctx) {
       anchor_label: cfg.anchor_label, dca_text: cfg.dca_text, note: cfg.note || null,
       price, chg_pct: chgPct, quote_time: quoteTime, ref: refInfo, qdii_etf: qdiiEtf,
       quote_status: status, quote_source: source,
+      session_low: validPrice(q?.session_low) && q.session_low<=price ? q.session_low : null,
+      recent: key==='gold' ? closes.data || [] : pk.recent || [],
+      trend: pk.trend || null,
+      ...(key==='gold' ? {gold_check:q?.retried && !goldIssue ? 'recovered' : goldIssue || 'ok'} : {}),
       history_status: history, history_source: key === 'gold' ? '518880_scaled' : cfg.kline_src[1],
       ...(key === 'gold' ? { history_basis: pk.history_basis ?? null } : {}),
       history_date: pk.prev_date || '',
@@ -916,6 +1013,7 @@ async function buildPayload(env, ctx) {
   const cnhQ = quotes.fx_susdcnh;
   const bonds = jq?.bonds || {};
   const macroOut = {
+    ranges: bonds.ranges || {},
     us10y: bonds.us10y ?? null,
     us10y_bp: bonds.us10y_bp ?? null,
     us_real: bonds.us_real ?? null,
@@ -951,7 +1049,7 @@ async function buildPayload(env, ctx) {
     const v = jq.cn_fg.value;
     let cnZone = 'neutral', cnTip = '情绪中性，红利分批建仓，A500 按点位纪律等待';
     if (v < 25) { cnZone = 'fear'; cnTip = '⚡ 极度恐惧区间，契合左侧逢跌分批布局'; }
-    else if (v < 40) { cnZone = 'cool'; cnTip = '情绪偏冷，拿稳底仓，跌向 4620/4330 果断跟国家队'; }
+    else if (v < 40) { cnZone = 'cool'; cnTip = '情绪偏冷，拿稳底仓，跌向 4620/4330 复核行情'; }
     else if (v >= 75) { cnZone = 'greed'; cnTip = '⚠ 极度贪婪过热，警惕回调、考虑分批兑现利润'; }
     else if (v >= 60) { cnZone = 'warm'; cnTip = '情绪偏热，切忌追高，保持现有底仓观察'; }
     cnFgOut = { ...jq.cn_fg, zone: cnZone, tip: cnTip };
@@ -973,7 +1071,7 @@ async function buildPayload(env, ctx) {
         tot_ratio: totRatio,
         status: liveSupport ? 'support' : 'calm',
         label: !isTrading ? '非交易时段' : !complete ? '盘中行情不完整'
-          : liveSupport ? '疑似国家队放量托底' : '盘中平稳',
+          : liveSupport ? '宽基 ETF 放量' : '盘中平稳',
         pos: jq?.nt_pos || null,
       },
       sentiment: {
@@ -1028,7 +1126,7 @@ export default {
         const res = await cachedEdgeResponse(
           ctx,
           url.origin,
-          manualRefresh ? 'api-data-manual-v4' : 'api-data-v4',
+          manualRefresh ? 'api-data-manual-v5' : 'api-data-v5',
           manualRefresh ? 5 : 20,
           async () => buildPayload(env, ctx),
         );

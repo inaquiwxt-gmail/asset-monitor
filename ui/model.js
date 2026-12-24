@@ -1,6 +1,6 @@
 // Shared by the browser and the dependency-free Node regression tests.
 export const CORE = ['a500', 'gold', 'spx', 'ndx'];
-export const INCOME = ['div_low', 'div_100'];
+export const INCOME = ['div_low'];
 export const SIGNALS = [...CORE, ...INCOME];
 export const WATCH = ['res_metal', 'res_rare'];
 export const NAMES = {
@@ -41,8 +41,7 @@ function expired(key, time, now) {
     if (overnight && mins<=150) return now-time>15*MIN;
     if (workday && mins>=1200) return during(1200);
     if (workday && mins>930) return older(day,928);
-    if (workday && mins>=810) return during(810);
-    if (workday && mins>690) return older(day,688);
+    // SGE continuous day session since June 2019 (notice 5145453).
     if (workday && mins>=540) return during(540);
     const lastNight = day - (weekday===0?1:weekday===1?2:0)*DAY;
     return older(lastNight,148);
@@ -61,6 +60,7 @@ function expired(key, time, now) {
 export function quoteIssue(asset, key, asOf) {
   if (!asset || !Number.isFinite(asset.price) || asset.price<=0) return '报价缺失';
   const status = asset.quote_status;
+  if (status==='delayed') return asset.gold_check==='timestamp'?'时间异常':'报价延迟';
   if (status==='proxy') return '代理估价';
   if (status==='fallback') return '历史收盘';
   if (status && status!=='quoted') return '报价缺失';
@@ -108,7 +108,67 @@ function analyze(a, key, book, asOf, blocked) {
   const pending=tiers.filter(t=>t.pending);
   const next=tiers.find(t=>!t.hit && t.dates.length<2 && t.target>0);
   const distance=!issue && next ? Math.max(0,(a.price-next.target)/a.price*100) : null;
-  return {key,a:a||{},name:NAMES[key],issue,tiers,pending,next,distance};
+  const line = observation(key,a);
+  const watching = !issue && line>0 && a.price<=line && !tiers.some(t=>t.hit);
+  const touches = [];
+  for (const day of a?.recent||[]) {
+    if (!(day.close>0)) continue;
+    const levels = tiers.map(t=>a.mode==='dd' ? day.peak*(1-t.dd) : t.price);
+    if (line) levels.unshift(observation(key,day));
+    for (const target of levels) {
+      if (!(target>0)) continue;
+      const confirmed=day.close <= target+1e-10;
+      if (confirmed || (day.low>0 && day.low<=target+1e-10)) {
+        touches.push({ ...day, target, confirmed });
+      }
+    }
+  }
+  const swept=!issue && line && a.session_low>0 && a.session_low<=line && a.price>line;
+  return {key,a:a||{},name:NAMES[key],issue,tiers,pending,next,distance,line,watching,swept,touches};
+}
+
+export function observation(key,a) {
+  if (key==='a500') return 4750;
+  if (key==='gold') return 760;
+  const dd={spx:0.10,ndx:0.15,div_low:0.06}[key];
+  return dd && a?.peak>0 ? a.peak*(1-dd) : null;
+}
+
+export function macroReadings(m, asOf) {
+  const age=asOf-quoteDate(m.bonds_date+' 00:00:00');
+  const rates=[
+    ['us10y','美债 10 年','贴现率压力较小','成长股估值对利率更敏感'],
+    ['us_real','美国实际利率','持有黄金的机会成本较低','持有黄金的机会成本较高'],
+    ['cn10y','中债 10 年','债券票息吸引力较低','债券收益对红利资产的竞争增强'],
+  ].map(([key,name,low,high])=>{
+    const value=m[key],r=m.ranges?.[key];
+    const item={name,value,digits:2,unit:'%',rule:'等待足够历史样本',label:'待更新',note:'暂不判断'};
+    if (!Number.isFinite(value) || m.bonds_stale || !(age>=0 && age<=7*DAY))
+      return {...item,rule:'利率数据缺失或过期'};
+    if (!r || !(r.count>=60 && r.high>r.low)) return item;
+    const zone=value>=r.high?1:value<=r.low?-1:0;
+    return {...item,label:zone>0?'偏高':zone<0?'偏低':'区间内',
+      note:zone>0?high:zone<0?low:'处于近期常见区间',
+      rule:'≤ '+r.low.toFixed(2)+'% 偏低 · ≥ '+r.high.toFixed(2)+'% 偏高',
+      delta:Number.isFinite(r.bp20)?'20 期 '+(r.bp20>0?'+':'')+r.bp20+' bp':''};
+  });
+  const fx=[
+    ['dxy','美元指数','美元走弱，外币买金成本可能下降','美元走强，美元计价黄金或承压'],
+    ['usdcnh','美元兑离岸人民币','人民币走强，折算金价偏低','人民币走弱，折算金价偏高']
+  ].map(([key,name,low,high])=>{
+    const move=m[key+'_chg'],value=m[key],ok=Number.isFinite(move)&&value>0;
+    return {name,value,digits:key==='dxy'?2:4,unit:'',rule:'日跌 ≥ 0.5% 走弱 · 日涨 ≥ 0.5% 走强',
+      label:!ok?'待更新':move>=0.5?'走强':move<=-0.5?'走弱':'小幅波动',
+      delta:ok?'日变动 '+(move>0?'+':'')+move.toFixed(2)+'%':'',
+      note:!ok?'暂不判断':move>=0.5?high:move<=-0.5?low:'当日变化未达观察线'};
+  });
+  const eb=m.eb_temp||{},score=eb.score;
+  const ok=!eb.stale && Number.isFinite(score) && score>=0 && score<=100;
+  return [...rates,...fx,{name:(eb.name||'中证800')+' 股债温度',value:score,digits:0,unit:' 分',
+    rule:'≤ 20 分偏冷 · ≥ 80 分偏热',
+    label:!ok?'待更新':score<=20?'偏冷':score>=80?'偏热':'中间区间',
+    note:!ok?'暂不判断':score<=20?'股票相对债券吸引力较高':score>=80?'股票相对债券吸引力较低':'股债相对吸引力未到极端区间'}];
+
 }
 
 export function summarize(data, book={}, mode='live', now=Date.now()) {
