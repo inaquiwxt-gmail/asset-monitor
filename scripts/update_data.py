@@ -8,7 +8,7 @@
 
 import urllib.request
 import json
-import os
+import math
 import re
 import sys
 import time
@@ -57,8 +57,8 @@ ASSETS = {
         note='单日急跌 -2%~-3% 砸向档位时，盘中/尾盘可先打一半，防次日填坑',
     ),
     'gold': dict(
-        name='黄金 AU9999',
-        subtitle='上金所原料金价 · 场内 518880',
+        name='黄金 Au(T+D)',
+        subtitle='上金所延期金 · 518880 折算历史',
         pool='core',
         mode='price',
         unit='元/克',
@@ -66,8 +66,7 @@ ASSETS = {
         dec=2,
         sina_code='gds_AUTD',
         sina_fallback='sh518880',
-        kline_src=('em_gold', '118.AU9999'),
-        kline_fallback=('qq_a', 'sh518880'),
+        kline_src=('qq_gold', 'sh518880'),
         ref_sina='hf_XAU',
         ref_label='伦敦金',
         ref_prefix='$',
@@ -207,8 +206,10 @@ NATIONAL_TEAM = [
     {'code': 'sh510500', 'short': '中证500(南方)', 'ticker': '510500'},
 ]
 
-# 历史真金白银净投入上限估算（2024全年~8800亿 + 2025.4~2000亿 ≈ 1.05万亿）
+# 估算净投入历史参考值，允许超过 100%
 NT_COST_CAP_YI = 10500.0
+GOLD_FALLBACK_SCALE = 105.4
+GOLD_HISTORY_SOURCE = '518880_scaled'
 
 
 # ═══════════════════════════════════════════════════════════════
@@ -235,6 +236,22 @@ def fetch(url, headers=None, timeout=14, retries=2):
     raise last_err
 
 
+def _number(value):
+    try:
+        n = float(value)
+        return n if math.isfinite(n) else None
+    except (TypeError, ValueError):
+        return None
+
+
+def _positive(value):
+    return isinstance(value, (int, float)) and math.isfinite(value) and value > 0
+
+
+def _pct(price, prev):
+    return round((price - prev) / prev * 100, 2) if _positive(prev) else None
+
+
 def sina_batch(codes):
     if not codes:
         return {}
@@ -252,10 +269,10 @@ def sina_batch(codes):
                 if len(fs) < 10:
                     continue
                 price = float(fs[1])
-                prev = float(fs[3]) if fs[3] else price
-                if price <= 0:
+                prev = _number(fs[3])
+                if not _positive(price):
                     continue
-                chg_pct = round((price - prev) / prev * 100, 2) if prev > 0 else 0.0
+                chg_pct = _pct(price, prev)
                 dt = next((x.strip() for x in reversed(fs) if re.match(r'^\d{4}-\d{2}-\d{2}$', x.strip())), '')
                 out[code] = dict(
                     name=fs[9].strip(),
@@ -268,7 +285,7 @@ def sina_batch(codes):
                 if len(fs) < 5:
                     continue
                 nav = float(fs[1])
-                if nav <= 0:
+                if not _positive(nav):
                     continue
                 out[code] = dict(
                     name=fs[0].strip(),
@@ -280,44 +297,47 @@ def sina_batch(codes):
                 if len(fs) < 4:
                     continue
                 price = float(fs[1])
-                chg_pct = float(fs[3])
-                if price <= 0:
+                chg = _number(fs[2])
+                chg_pct = _number(fs[3])
+                if not _positive(price):
                     continue
-                prev = float(fs[9]) if len(fs) > 9 and fs[9] else round(price - float(fs[2]), 4)
+                prev = _number(fs[9]) if len(fs) > 9 else None
+                if prev is None and chg is not None:
+                    prev = round(price - chg, 4)
                 dt = fs[6].strip() if len(fs) > 6 else ''
                 tm = fs[7].strip() if len(fs) > 7 else ''
                 out[code] = dict(
                     name=fs[0],
                     price=price,
                     prev=prev,
-                    chg=round(float(fs[2]), 2) if fs[2] else round(price - prev, 2),
-                    chg_pct=round(chg_pct, 2),
+                    chg=round(chg, 2) if chg is not None else None,
+                    chg_pct=round(chg_pct, 2) if chg_pct is not None else None,
                     quote_time=f"{dt} {tm}".strip(),
                 )
             elif code.startswith('gb_'):
                 if len(fs) < 4:
                     continue
                 price = float(fs[1])
-                chg_pct = float(fs[2])
-                if price <= 0:
+                chg_pct = _number(fs[2])
+                if not _positive(price):
                     continue
                 out[code] = dict(
                     name=fs[0],
                     price=price,
-                    prev=round(price / (1 + chg_pct / 100), 4) if chg_pct != -100 else price,
-                    chg_pct=round(chg_pct, 2),
-                    high52=float(fs[8]) if len(fs) > 8 and fs[8] else None,
-                    low52=float(fs[9]) if len(fs) > 9 and fs[9] else None,
+                    prev=round(price / (1 + chg_pct / 100), 4) if chg_pct not in (None, -100) else None,
+                    chg_pct=round(chg_pct, 2) if chg_pct is not None else None,
+                    high52=_number(fs[8]) if len(fs) > 8 else None,
+                    low52=_number(fs[9]) if len(fs) > 9 else None,
                     quote_time=fs[3].strip(),
                 )
             elif code.startswith('gds_') or code.startswith('hf_'):
                 if len(fs) < 8:
                     continue
                 price = float(fs[0])
-                prev = float(fs[7]) if fs[7] else price
-                if price <= 0:
+                prev = _number(fs[7])
+                if not _positive(price):
                     continue
-                chg_pct = round((price - prev) / prev * 100, 2) if prev > 0 else 0.0
+                chg_pct = _pct(price, prev)
                 dt = fs[12].strip() if len(fs) > 12 else ''
                 tm = fs[6].strip() if len(fs) > 6 else ''
                 out[code] = dict(
@@ -330,19 +350,18 @@ def sina_batch(codes):
             else:
                 if len(fs) < 10 or not fs[0]:
                     continue
-                prev = float(fs[2])
-                price_raw = float(fs[3])
-                if prev <= 0:
+                prev = _number(fs[2])
+                price = _number(fs[3])
+                if not _positive(price):
                     continue
-                price = price_raw if price_raw > 0 else prev
-                amount_yuan = float(fs[9]) if fs[9] else 0.0
+                amount_yuan = _number(fs[9]) or 0.0
                 dt_match = next((x for x in fs[28:] if re.match(r'^\d{4}-\d{2}-\d{2}$', x)), '')
                 tm_match = next((x for x in fs[28:] if re.match(r'^\d{2}:\d{2}:\d{2}$', x)), '')
                 out[code] = dict(
                     name=fs[0],
                     price=price,
                     prev=prev,
-                    chg_pct=round((price - prev) / prev * 100, 2),
+                    chg_pct=_pct(price, prev),
                     amount_yi=round(amount_yuan / 1e8, 2),
                     quote_date=dt_match,
                     quote_time=f"{dt_match} {tm_match}".strip(),
@@ -365,33 +384,19 @@ def fetch_qq_kline(kind, symbol, days=260):
     out = []
     for r in rows:
         try:
-            amt_yi = 0.0
-            if len(r) > 8 and isinstance(r[8], (int, float, str)) and str(r[8]).strip():
-                amt_yi = round(float(r[8]) / 1e4, 2)
+            close = _number(r[2])
+            if not _positive(close):
+                continue
+            amount = _number(r[8]) if len(r) > 8 else None
             out.append(dict(
                 date=r[0],
-                close=float(r[2]),
-                high=float(r[3]),
-                low=float(r[4]),
-                amount_yi=amt_yi,
+                close=close,
+                high=_number(r[3]) or close,
+                low=_number(r[4]) or close,
+                amount_yi=round(amount / 1e4, 2) if amount is not None else 0.0,
             ))
         except (IndexError, ValueError, TypeError):
             pass
-    return out
-
-
-def fetch_em_gold_kline(secid='118.AU9999', days=260):
-    url = (f'https://push2his.eastmoney.com/api/qt/stock/kline/get'
-           f'?secid={secid}&fields1=f1,f2,f3&fields2=f51,f52,f53,f54,f55,f56,f57'
-           f'&klt=101&fqt=1&end=20991231&lmt={days}')
-    raw = fetch(url, {'Referer': 'https://quote.eastmoney.com/'}, timeout=10, retries=1)
-    d = json.loads(raw.decode('utf-8', errors='replace'))
-    kl = (d.get('data') or {}).get('klines') or []
-    out = []
-    for line in kl:
-        p = line.split(',')
-        if len(p) >= 5:
-            out.append(dict(date=p[0], close=float(p[2]), high=float(p[3]), low=float(p[4]), amount_yi=0.0))
     return out
 
 
@@ -405,7 +410,9 @@ def fetch_vix_history(days=260):
         if len(p) >= 5:
             try:
                 dt = datetime.strptime(p[0], '%m/%d/%Y').strftime('%Y-%m-%d')
-                out.append(dict(date=dt, close=float(p[4]), high=float(p[2]), low=float(p[3]), amount_yi=0.0))
+                close = _number(p[4])
+                if _positive(close):
+                    out.append(dict(date=dt, close=close, high=float(p[2]), low=float(p[3]), amount_yi=0.0))
             except ValueError:
                 pass
     return out
@@ -446,15 +453,44 @@ def load_json_safe(path):
     return {}
 
 
-def refresh_peaks(force=False):
+def history_status(pk):
+    if not _positive(pk.get('peak')) or pk.get('ma250_n') != 250:
+        return 'missing'
+    if pk.get('stale'):
+        return 'stale'
+    try:
+        age = (now_cst().date() - datetime.strptime(pk['prev_date'], '%Y-%m-%d').date()).days
+    except (KeyError, TypeError, ValueError):
+        return 'stale'
+    return 'ok' if 0 <= age <= 7 else 'stale'
+
+
+def _gold_history_scale(quotes):
+    # 两个品种同用前收的比值，避免同一交易日的历史高低点跟随分时价格漂移。
+    gold = quotes.get('gds_AUTD') or {}
+    etf = quotes.get('sh518880') or {}
+    for field, basis in (('prev', 'previous'), ('price', 'current')):
+        if _positive(gold.get(field)) and _positive(etf.get(field)):
+            return gold[field] / etf[field], basis
+    return GOLD_FALLBACK_SCALE, 'constant'
+
+
+def refresh_peaks(force=False, quotes=None):
     old = load_json_safe(PEAKS_F)
+    # 淘汰旧版 AU9999 或换算基准不明的黄金历史。
+    old_assets = old.get('assets') or {}
+    old_gold = old_assets.get('gold') or {}
+    if (old_gold.get('history_source') != GOLD_HISTORY_SOURCE
+            or old_gold.get('history_basis') not in ('previous', 'current', 'constant')):
+        old_assets.pop('gold', None)
     if not force and old:
         try:
             upd = datetime.fromisoformat(old.get('updated_at', '2000-01-01T00:00:00+08:00'))
             if upd.tzinfo is None:
                 upd = upd.replace(tzinfo=CST)
-            missing = any(k not in (old.get('assets') or {}) for k in ASSETS) or \
-                      any(nt['code'] not in (old.get('national_team') or {}) for nt in NATIONAL_TEAM) or \
+            missing = any(history_status(old_assets.get(k) or {}) != 'ok' for k in ASSETS) or \
+                      any((old.get('national_team') or {}).get(nt['code'], {}).get('stale', True)
+                          for nt in NATIONAL_TEAM) or \
                       not (old.get('vix') or {}).get('peak')
             if not missing and (now_cst() - upd) < timedelta(hours=12):
                 print('[peaks] 使用近12小时内缓存')
@@ -465,38 +501,28 @@ def refresh_peaks(force=False):
     print('[peaks] 刷新近 250 日滚动基准...')
     peaks = {
         'updated_at': now_cst().isoformat(),
-        'assets': dict(old.get('assets') or {}),
+        'assets': dict(old_assets),
         'national_team': dict(old.get('national_team') or {}),
         'vix': dict(old.get('vix') or {}),
     }
 
-    gold_scale = 105.4
-    try:
-        gq = sina_batch(['gds_AUTD', 'sh518880'])
-        if gq.get('gds_AUTD') and gq.get('sh518880') and gq['sh518880']['price'] > 0:
-            gold_scale = gq['gds_AUTD']['price'] / gq['sh518880']['price']
-    except Exception:
-        pass
+    gold_scale, gold_basis = _gold_history_scale(quotes or {})
 
     for key, cfg in ASSETS.items():
         kind, sym = cfg['kline_src']
+        if key in peaks['assets']:
+            peaks['assets'][key] = dict(peaks['assets'][key], stale=True)
         try:
-            if kind == 'em_gold':
-                try:
-                    rows = fetch_em_gold_kline(sym, 260)
-                except Exception:
-                    fb_kind, fb_sym = cfg['kline_fallback']
-                    raw_rows = fetch_qq_kline(fb_kind, fb_sym, 260)
-                    rows = [dict(date=r['date'],
-                                 close=round(r['close'] * gold_scale, 2),
-                                 high=round(r['high'] * gold_scale, 2),
-                                 low=round(r['low'] * gold_scale, 2),
-                                 amount_yi=0.0) for r in raw_rows]
-            else:
-                rows = fetch_qq_kline(kind, sym, 260)
+            rows = fetch_qq_kline('qq_a' if kind == 'qq_gold' else kind, sym, 260)
+            if kind == 'qq_gold':
+                rows = [dict(date=r['date'], close=round(r['close'] * gold_scale, 2), amount_yi=0.0)
+                        for r in rows]
 
             s = summarize_kline(rows, 250)
             if s:
+                s['history_source'] = GOLD_HISTORY_SOURCE if kind == 'qq_gold' else sym
+                if kind == 'qq_gold':
+                    s['history_basis'] = gold_basis
                 peaks['assets'][key] = s
                 print(f"  [{key:9s}] 250d高={s['peak']}({s['peak_date']}) 低={s['low']}({s['low_date']}) MA250={s['ma250']}")
         except Exception as e:
@@ -505,11 +531,14 @@ def refresh_peaks(force=False):
 
     for nt in NATIONAL_TEAM:
         code = nt['code']
+        if code in peaks['national_team']:
+            peaks['national_team'][code] = dict(peaks['national_team'][code], stale=True)
         try:
             rows = fetch_qq_kline('qq_a', code, 35)
             s = summarize_kline(rows, 35)
             if s:
                 peaks['national_team'][code] = dict(
+                    stale=False,
                     avg20_yi=s['avg20_yi'],
                     last5=s['last5'],
                     prev_close=s['prev_close'],
@@ -547,10 +576,14 @@ def fetch_jiuquan_all(prev_latest):
     prev_macro = (prev_latest or {}).get('macro') or {}
     prev_nt_pos = ((prev_latest or {}).get('national_team') or {}).get('pos')
 
-    cn_fg = prev_sent.get('cn_fg')
-    us_fg = (prev_sent.get('us_vix') or {}).get('cnn_fg')
-    eb_temp = prev_macro.get('eb_temp')
+    def stale_copy(item):
+        return dict(item, stale=True) if item else None
+
+    cn_fg = stale_copy(prev_sent.get('cn_fg'))
+    us_fg = stale_copy((prev_sent.get('us_vix') or {}).get('cnn_fg'))
+    eb_temp = stale_copy(prev_macro.get('eb_temp'))
     bonds = dict(
+        stale=True,
         us10y=prev_macro.get('us10y'),
         us10y_bp=prev_macro.get('us10y_bp'),
         us_real=prev_macro.get('us_real'),
@@ -558,7 +591,9 @@ def fetch_jiuquan_all(prev_latest):
         cn10y_bp=prev_macro.get('cn10y_bp'),
         date=prev_macro.get('bonds_date', ''),
     )
-    nt_pos = prev_nt_pos
+    nt_pos = stale_copy(prev_nt_pos)
+    if nt_pos and nt_pos.get('flow_round') is not None:
+        nt_pos['cost_pct'] = round(max(0, nt_pos['flow_round'] / NT_COST_CAP_YI * 100), 1)
 
     # 1. A股恐贪
     try:
@@ -685,7 +720,7 @@ def fetch_jiuquan_all(prev_latest):
                 flow_20d = round(sum(daily_flow[x] for x in valid[-20:]), 1)
                 trough_i = valid.index(trough_dt)
                 flow_round = round(sum(daily_flow[x] for x in valid[trough_i + 1:]), 0)
-                cost_pct = round(min(100.0, max(0.0, flow_round / NT_COST_CAP_YI * 100)), 1)
+                cost_pct = round(max(0.0, flow_round / NT_COST_CAP_YI * 100), 1)
                 cost_remain = round(max(0.0, NT_COST_CAP_YI - flow_round), 0)
 
                 # 计算自 2026-10-01 主扫货期起已历经月数
@@ -757,8 +792,22 @@ def _a_share_elapsed_ratio():
     return 1.0, False
 
 
+def _resolve_quote(cfg, quotes, pk):
+    """返回价格、涨跌幅、原始报价时间、来源状态和代码。仅主报价可用于判断档位。"""
+    code = cfg['sina_code']
+    q = quotes.get(code) or {}
+    if _positive(q.get('price')):
+        return q['price'], q.get('chg_pct'), q.get('quote_time') or '', 'quoted', code
+    proxy = cfg.get('sina_fallback')
+    fq = quotes.get(proxy) or {}
+    if proxy and _positive(fq.get('price')):
+        return round(fq['price'] * GOLD_FALLBACK_SCALE, 2), None, fq.get('quote_time') or '', 'proxy', proxy
+    if _positive(pk.get('prev_close')):
+        return pk['prev_close'], None, pk.get('prev_date') or '', 'fallback', 'prev_close'
+    return None, None, '', 'missing', ''
+
+
 def build_snapshot(force_peaks=False):
-    peaks = refresh_peaks(force=force_peaks)
     prev_latest = load_json_safe(LATEST_F)
 
     codes = set()
@@ -782,22 +831,17 @@ def build_snapshot(force_peaks=False):
     except Exception as e:
         print(f'[Sina batch ERR] {e}')
 
+    peaks = refresh_peaks(force=force_peaks, quotes=quotes)
     assets_pk = peaks.get('assets', {})
     nt_pk = peaks.get('national_team', {})
     vix_pk = peaks.get('vix', {})
 
     assets_out = {}
     for key, cfg in ASSETS.items():
-        q = quotes.get(cfg['sina_code'])
-        if not q and cfg.get('sina_fallback'):
-            fq = quotes.get(cfg['sina_fallback'])
-            if fq:
-                q = dict(fq, price=round(fq['price'] * 105.4, 2))
-
         pk = assets_pk.get(key, {})
-        price = q['price'] if q else pk.get('prev_close')
-        chg_pct = q['chg_pct'] if q else 0.0
-        quote_time = q['quote_time'] if q else pk.get('prev_date', '')
+        price, chg_pct, quote_time, status, source = _resolve_quote(cfg, quotes, pk)
+        hist_status = history_status(pk)
+        hist_source = GOLD_HISTORY_SOURCE if key == 'gold' else cfg['kline_src'][1]
 
         rq = quotes.get(cfg['ref_sina']) if cfg.get('ref_sina') else None
         ref_info = None
@@ -807,11 +851,11 @@ def build_snapshot(force_peaks=False):
                 prefix=cfg.get('ref_prefix', ''),
                 dec=cfg.get('ref_dec', 2),
                 price=rq['price'],
-                chg_pct=rq['chg_pct'],
+                chg_pct=rq.get('chg_pct'),
             )
 
         qdii_etf = None
-        if cfg.get('cn_etf'):
+        if cfg.get('cn_etf') and status == 'quoted' and chg_pct is not None:
             etf_sym, nav_sym, ticker = cfg['cn_etf']
             eq = quotes.get(etf_sym)
             nq = quotes.get(nav_sym)
@@ -835,12 +879,12 @@ def build_snapshot(force_peaks=False):
         low = pk.get('low')
         low_date = pk.get('low_date', '')
         ma250 = pk.get('ma250')
-        if price and peak and price > peak:
+        if status == 'quoted' and peak and price > peak:
             peak = price
-            peak_date = now_cst().strftime('%Y-%m-%d')
-        if price and low and price < low:
+            peak_date = quote_time[:10]
+        if status == 'quoted' and low and price < low:
             low = price
-            low_date = now_cst().strftime('%Y-%m-%d')
+            low_date = quote_time[:10]
 
         dd = round((peak - price) / peak * 100, 2) if (peak and price) else None
         up_from_low = round((price - low) / low * 100, 2) if (low and price) else None
@@ -850,6 +894,7 @@ def build_snapshot(force_peaks=False):
             range_pos = round(max(0.0, min(100.0, (price - low) / (peak - low) * 100)), 1)
 
         mode = cfg['mode']
+        can_evaluate = status == 'quoted' and (mode == 'price' or (mode == 'dd' and hist_status == 'ok'))
         trig_list = []
         trig_hit = None
         next_trig = None
@@ -861,12 +906,13 @@ def build_snapshot(force_peaks=False):
             if mode == 'price':
                 target_p = t['price']
                 item['target_price'] = target_p
-                item['hit'] = bool(price is not None and price <= target_p)
+                item['hit'] = can_evaluate and price <= target_p
                 item['dd_from_peak'] = round((peak - target_p) / peak * 100, 1) if peak else None
             elif mode == 'dd':
-                target_p = round(peak * (1 - t['dd']), cfg['dec']) if peak else None
-                item['target_price'] = target_p
-                item['hit'] = bool(dd is not None and dd / 100 >= t['dd'])
+                target_p = peak * (1 - t['dd']) if hist_status == 'ok' else None
+                item['target_price'] = round(target_p, cfg['dec']) if target_p is not None else None
+                # 浮点计算有尾差（如 1.14 × 0.85），展示用回撤与目标价都不能拿来触发。
+                item['hit'] = can_evaluate and price <= target_p + peak * 1e-12
                 item['dd_from_peak'] = round(t['dd'] * 100, 1)
             else:
                 item['target_price'] = None
@@ -877,12 +923,11 @@ def build_snapshot(force_peaks=False):
             if t['hit']:
                 trig_hit = t
                 break
-        for t in trig_list:
-            if not t['hit']:
-                next_trig = t
-                break
-        if next_trig and price and next_trig.get('target_price'):
-            dist_to_next_pct = round((next_trig['target_price'] - price) / price * 100, 2)
+        if can_evaluate:
+            next_trig = next((t for t in trig_list if not t['hit']), None)
+            if next_trig:
+                target = next_trig['price'] if mode == 'price' else peak * (1 - next_trig['dd'])
+                dist_to_next_pct = round((target - price) / price * 100, 2)
 
         assets_out[key] = dict(
             key=key,
@@ -899,6 +944,11 @@ def build_snapshot(force_peaks=False):
             price=price,
             chg_pct=chg_pct,
             quote_time=quote_time,
+            quote_status=status,
+            quote_source=source,
+            history_source=hist_source,
+            history_date=pk.get('prev_date', ''),
+            history_status=hist_status,
             ref=ref_info,
             qdii_etf=qdii_etf,
             peak=peak,
@@ -915,6 +965,8 @@ def build_snapshot(force_peaks=False):
             next_trig=next_trig,
             dist_to_next_pct=dist_to_next_pct,
         )
+        if key == 'gold':
+            assets_out[key]['history_basis'] = pk.get('history_basis')
 
     # 盘中 4 宽基量比
     pace_ratio, is_trading = _a_share_elapsed_ratio()
@@ -923,25 +975,34 @@ def build_snapshot(force_peaks=False):
     tot_avg20_yi = 0.0
     spike_down_cnt = 0
     avg_chg_sum = 0.0
+    nt_complete = True
+    today = now_cst().date().isoformat()
     for nt in NATIONAL_TEAM:
         code = nt['code']
-        q = quotes.get(code)
+        q = quotes.get(code) or {}
         pk = nt_pk.get(code, {})
-        chg_pct = q['chg_pct'] if q else 0.0
-        amt_yi = q.get('amount_yi', 0.0) if q else 0.0
-        avg20_yi = pk.get('avg20_yi', 0.0)
+        chg_pct = q.get('chg_pct')
+        amt_yi = q.get('amount_yi') or 0.0
+        avg20_yi = pk.get('avg20_yi') or 0.0
+        if (chg_pct is None or q.get('quote_date') != today or amt_yi <= 0
+                or avg20_yi <= 0 or pk.get('stale')):
+            nt_complete = False
         est_yi = round(amt_yi / pace_ratio, 2) if (is_trading and amt_yi > 0) else amt_yi
         vol_ratio = round(est_yi / avg20_yi, 2) if avg20_yi > 0 else None
-        if vol_ratio is not None and vol_ratio >= 1.8 and chg_pct <= 0.3:
+        if vol_ratio is not None and vol_ratio >= 1.8 and chg_pct is not None and chg_pct <= 0.3:
             spike_down_cnt += 1
         tot_amt_yi += amt_yi
         tot_est_yi += est_yi
         tot_avg20_yi += avg20_yi
-        avg_chg_sum += chg_pct
+        avg_chg_sum += chg_pct or 0.0
 
-    tot_ratio = round(tot_est_yi / tot_avg20_yi, 2) if tot_avg20_yi > 0 else None
+    tot_ratio = round(tot_est_yi / tot_avg20_yi, 2) if nt_complete and tot_avg20_yi > 0 else None
     avg_chg = avg_chg_sum / len(NATIONAL_TEAM) if NATIONAL_TEAM else 0.0
-    if (tot_ratio is not None and tot_ratio >= 1.6 and avg_chg <= 0.2) or spike_down_cnt >= 2:
+    if not is_trading:
+        live_status, live_label = 'calm', '非交易时段'
+    elif not nt_complete:
+        live_status, live_label = 'calm', '盘中行情不完整'
+    elif (tot_ratio is not None and tot_ratio >= 1.6 and avg_chg <= 0.2) or spike_down_cnt >= 2:
         live_status, live_label = 'support', '疑似国家队放量托底'
     else:
         live_status, live_label = 'calm', '盘中平稳'
@@ -969,6 +1030,7 @@ def build_snapshot(force_peaks=False):
         cn10y=(bonds or {}).get('cn10y'),
         cn10y_bp=(bonds or {}).get('cn10y_bp'),
         bonds_date=(bonds or {}).get('date', ''),
+        bonds_stale=bool((bonds or {}).get('stale')),
         dxy=round(dxy_q['price'], 2) if dxy_q else None,
         dxy_chg=dxy_q['chg_pct'] if dxy_q else None,
         usdcnh=round(cnh_q['price'], 4) if cnh_q else None,
@@ -978,8 +1040,8 @@ def build_snapshot(force_peaks=False):
 
     vq = quotes.get('znb_VIX')
     vix_val = round(vq['price'], 2) if vq else vix_pk.get('prev_close')
-    vix_chg = vq.get('chg', 0.0) if vq else 0.0
-    vix_chg_pct = vq.get('chg_pct', 0.0) if vq else 0.0
+    vix_chg = vq.get('chg') if vq else None
+    vix_chg_pct = vq.get('chg_pct') if vq else None
     vix_time = vq.get('quote_time', '') if vq else vix_pk.get('prev_date', '')
     vix_high = vix_pk.get('peak')
     vix_low = vix_pk.get('low')
@@ -1006,6 +1068,7 @@ def build_snapshot(force_peaks=False):
         chg=vix_chg,
         chg_pct=vix_chg_pct,
         quote_time=vix_time,
+        quote_status='quoted' if vq else 'fallback' if vix_val is not None else 'missing',
         high250=vix_high,
         high250_date=vix_pk.get('peak_date', ''),
         low250=vix_low,
@@ -1033,6 +1096,8 @@ def build_snapshot(force_peaks=False):
         cn_fg_out = dict(cn_fg, zone=cn_zone, tip=cn_tip)
 
     payload = dict(
+        schema_version=2,
+        source='github-snapshot',
         updated_at=now_cst().strftime('%Y-%m-%d %H:%M:%S CST'),
         peaks_updated=peaks.get('updated_at', ''),
         cycle_tag='康波萧条尾声 → 2028–2030 新周期前夜',

@@ -25,8 +25,8 @@ const ASSETS = {
     note: '单日急跌 -2%~-3% 砸向档位时，盘中/尾盘可先打一半，防次日填坑',
   },
   gold: {
-    name: '黄金 AU9999',
-    subtitle: '上金所原料金价 · 场内 518880',
+    name: '黄金 Au(T+D)',
+    subtitle: '上金所延期金 · 518880 折算历史',
     pool: 'core', mode: 'price', unit: '元/克', prefix: '', dec: 2,
     sina_code: 'gds_AUTD', sina_fallback: 'sh518880',
     kline_src: ['qq_gold', 'sh518880'],
@@ -155,9 +155,27 @@ function corsHeaders(request) {
 }
 
 function round(n, dec = 2) {
-  if (n == null || Number.isNaN(n)) return null;
+  if (!Number.isFinite(n)) return null;
   const f = 10 ** dec;
   return Math.round(n * f) / f;
+}
+
+const validPrice = n => Number.isFinite(n) && n > 0;
+const GOLD_PROXY_SCALE = 105.4;
+const DAY_MS = 86400000;
+
+// KV 内每一项单独记录最后一次成功时间。部分刷新不能无限续期其它失败项。
+function keepSeries(fresh, prior) {
+  const now = Date.now();
+  if (fresh) return { ...fresh, fetched_at: now, stale: false };
+  if (prior && now - prior.fetched_at < 7 * DAY_MS) return { ...prior, stale: true };
+  return null;
+}
+
+function historyStatus(pk, today) {
+  if (!validPrice(pk.peak) || pk.ma250_n !== 250) return 'missing';
+  const age = Date.parse(today) - Date.parse(pk.prev_date);
+  return !pk.stale && age >= 0 && age <= 7 * DAY_MS ? 'ok' : 'stale';
 }
 
 function nowCstParts() {
@@ -196,14 +214,15 @@ async function fetchWithTimeout(url, headers = {}, timeoutMs = 8500) {
   return res;
 }
 
-async function kvCachedJson(env, ctx, key, ttlSec, force, producer) {
+async function kvCachedJson(env, ctx, key, ttlSec, producer) {
   let stale = null;
   if (env && env.CACHE_KV) {
     try {
       const entry = await env.CACHE_KV.get(key, { type: 'json' });
       if (entry && entry.data != null) {
         stale = entry.data;
-        if (!force && typeof entry.ts === 'number' && (Date.now() - entry.ts) < ttlSec * 1000) {
+        const ttl = typeof ttlSec === 'function' ? ttlSec(stale) : ttlSec;
+        if (typeof entry.ts === 'number' && (Date.now() - entry.ts) < ttl * 1000) {
           return { data: entry.data, cache: 'kv-hit' };
         }
       }
@@ -270,21 +289,21 @@ async function fetchSinaBatch(codes) {
     try {
       if (code === 'DINIW' || code.startsWith('fx_')) {
         if (fs.length < 10) continue;
-        const price = parseFloat(fs[1]);
-        const prev = fs[3] ? parseFloat(fs[3]) : price;
-        if (!(price > 0)) continue;
+        const price = Number(fs[1]);
+        const prev = Number(fs[3]);
+        if (!validPrice(price)) continue;
         const dt = [...fs].reverse().find((x) => /^\d{4}-\d{2}-\d{2}$/.test(x.trim())) || '';
         out[code] = {
           name: fs[9].trim(),
           price,
           prev,
-          chg_pct: prev > 0 ? round(((price - prev) / prev) * 100, 2) : 0,
+          chg_pct: validPrice(prev) ? round(((price - prev) / prev) * 100, 2) : null,
           quote_time: `${dt.trim()} ${fs[0].trim()}`.trim(),
         };
       } else if (code.startsWith('f_')) {
         if (fs.length < 5) continue;
-        const nav = parseFloat(fs[1]);
-        if (!(nav > 0)) continue;
+        const nav = Number(fs[1]);
+        if (!validPrice(nav)) continue;
         out[code] = {
           name: fs[0].trim(),
           price: nav,
@@ -293,10 +312,10 @@ async function fetchSinaBatch(codes) {
         };
       } else if (code.startsWith('znb_')) {
         if (fs.length < 4) continue;
-        const price = parseFloat(fs[1]);
-        const chgPct = parseFloat(fs[3]);
-        if (!(price > 0)) continue;
-        const chg = fs[2] ? parseFloat(fs[2]) : 0;
+        const price = Number(fs[1]);
+        const chgPct = Number(fs[3].trim() || NaN);
+        if (!validPrice(price)) continue;
+        const chg = Number(fs[2].trim() || NaN);
         const prev = fs[9] ? parseFloat(fs[9]) : round(price - chg, 4);
         const dt = (fs[6] || '').trim();
         const tm = (fs[7] || '').trim();
@@ -310,9 +329,9 @@ async function fetchSinaBatch(codes) {
         };
       } else if (code.startsWith('gb_')) {
         if (fs.length < 4) continue;
-        const price = parseFloat(fs[1]);
-        const chgPct = parseFloat(fs[2]);
-        if (!(price > 0)) continue;
+        const price = Number(fs[1]);
+        const chgPct = Number(fs[2].trim() || NaN);
+        if (!validPrice(price)) continue;
         out[code] = {
           name: fs[0],
           price,
@@ -322,25 +341,25 @@ async function fetchSinaBatch(codes) {
         };
       } else if (code.startsWith('gds_') || code.startsWith('hf_')) {
         if (fs.length < 8) continue;
-        const price = parseFloat(fs[0]);
-        const prev = fs[7] ? parseFloat(fs[7]) : price;
-        if (!(price > 0)) continue;
+        const price = Number(fs[0]);
+        const prev = Number(fs[7]);
+        if (!validPrice(price)) continue;
         const dt = (fs[12] || '').trim();
         const tm = (fs[6] || '').trim();
         out[code] = {
           name: (fs[13] || code).trim(),
           price,
           prev,
-          chg_pct: prev > 0 ? round(((price - prev) / prev) * 100, 2) : 0,
+          chg_pct: validPrice(prev) ? round(((price - prev) / prev) * 100, 2) : null,
           quote_time: `${dt} ${tm}`.trim(),
         };
       } else {
         if (fs.length < 10 || !fs[0]) continue;
-        const prev = parseFloat(fs[2]);
-        const priceRaw = parseFloat(fs[3]);
-        if (!(prev > 0)) continue;
-        const price = priceRaw > 0 ? priceRaw : prev;
-        const amountYuan = fs[9] ? parseFloat(fs[9]) : 0;
+        const prev = Number(fs[2]);
+        const price = Number(fs[3]);
+        // 盘前可能只有昨收，不能给昨收贴上当天的行情时间。
+        if (!validPrice(price)) continue;
+        const amountYuan = Number(fs[9]);
         const tail = fs.slice(28);
         const dt = tail.find((x) => /^\d{4}-\d{2}-\d{2}$/.test(x)) || '';
         const tm = tail.find((x) => /^\d{2}:\d{2}:\d{2}$/.test(x)) || '';
@@ -348,7 +367,7 @@ async function fetchSinaBatch(codes) {
           name: fs[0],
           price,
           prev,
-          chg_pct: round(((price - prev) / prev) * 100, 2),
+          chg_pct: validPrice(prev) ? round(((price - prev) / prev) * 100, 2) : null,
           amount_yi: round(amountYuan / 1e8, 2),
           quote_date: dt,
           quote_time: `${dt} ${tm}`.trim(),
@@ -373,8 +392,8 @@ async function fetchQqKline(kind, symbol, days = 260) {
   const rows = (inner && (inner.qfqday || inner.day)) || [];
   const out = [];
   for (const r of rows) {
-    const close = parseFloat(r[2]);
-    if (!Number.isFinite(close)) continue;
+    const close = Number(r[2]);
+    if (!validPrice(close)) continue;
     const amtRaw = r.length > 8 && (typeof r[8] === 'number' || typeof r[8] === 'string') ? parseFloat(r[8]) : 0;
     out.push({
       date: r[0],
@@ -396,8 +415,8 @@ async function fetchVixHistory(days = 260) {
   for (const ln of slice) {
     const p = ln.split(',');
     if (p.length < 5) continue;
-    const close = parseFloat(p[4]);
-    if (!Number.isFinite(close)) continue;
+    const close = Number(p[4]);
+    if (!validPrice(close)) continue;
     const [mm, dd, yyyy] = p[0].split('/');
     if (!yyyy) continue;
     out.push({
@@ -439,16 +458,23 @@ function summarizeKline(rows, windowSize = 250) {
 }
 
 async function computePeaks(quotes, stale) {
-  let goldScale = 105.4;
-  if (quotes.gds_AUTD?.price > 0 && quotes.sh518880?.price > 0) {
-    goldScale = quotes.gds_AUTD.price / quotes.sh518880.price;
-  }
-
   const assetEntries = Object.entries(ASSETS);
   const assetPromises = assetEntries.map(async ([key, cfg]) => {
     try {
       const [kind, sym] = cfg.kline_src;
       if (kind === 'qq_gold') {
+        // 优先用双方昨收，避免同一天主备采样时刻不同造成历史峰值漂移。
+        const gold = quotes[cfg.sina_code];
+        const etf = quotes[sym];
+        let goldScale = GOLD_PROXY_SCALE;
+        let basis = 'constant';
+        if (validPrice(gold?.prev) && validPrice(etf?.prev)) {
+          goldScale = gold.prev / etf.prev;
+          basis = 'previous';
+        } else if (validPrice(gold?.price) && validPrice(etf?.price)) {
+          goldScale = gold.price / etf.price;
+          basis = 'current';
+        }
         const raw = await fetchQqKline('qq_a', sym, 260);
         const scaled = raw.map((r) => ({
           date: r.date,
@@ -457,7 +483,9 @@ async function computePeaks(quotes, stale) {
           low: round(r.low * goldScale, 2),
           amount_yi: 0,
         }));
-        return [key, summarizeKline(scaled, 250)];
+        const history = summarizeKline(scaled, 250);
+        if (history) history.history_basis = basis;
+        return [key, history];
       }
       const rows = await fetchQqKline(kind, sym, 260);
       return [key, summarizeKline(rows, 250)];
@@ -490,15 +518,15 @@ async function computePeaks(quotes, stale) {
     vixPromise,
   ]);
 
-  const assets = { ...(stale?.assets || {}) };
+  const assets = {};
   for (const [k, s] of assetRes) {
-    if (s) assets[k] = s;
+    assets[k] = keepSeries(s, stale?.assets?.[k]);
   }
-  const national_team = { ...(stale?.national_team || {}) };
+  const national_team = {};
   for (const [c, s] of ntRes) {
-    if (s) national_team[c] = { avg20_yi: s.avg20_yi, prev_close: s.prev_close, prev_date: s.prev_date };
+    national_team[c] = keepSeries(s, stale?.national_team?.[c]);
   }
-  const vix = vixRes ? {
+  const vix = keepSeries(vixRes && {
     peak: round(vixRes.peak, 2),
     peak_date: vixRes.peak_date,
     low: round(vixRes.low, 2),
@@ -506,7 +534,7 @@ async function computePeaks(quotes, stale) {
     ma250: round(vixRes.ma250, 2),
     prev_close: round(vixRes.prev_close, 2),
     prev_date: vixRes.prev_date,
-  } : (stale?.vix || {});
+  }, stale?.vix);
 
   return {
     updated_at: nowCstParts().iso,
@@ -658,7 +686,7 @@ async function fetchJiuquanMacroAndNt() {
       const flow20d = round(valid.slice(-20).reduce((s, d) => s + (dailyFlow.get(d) || 0), 0), 1);
       const troughI = valid.indexOf(troughDt);
       const flowRound = Math.round(valid.slice(troughI + 1).reduce((s, d) => s + (dailyFlow.get(d) || 0), 0));
-      const costPct = round(Math.min(100, Math.max(0, (flowRound / NT_COST_CAP_YI) * 100)), 1);
+      const costPct = round(Math.max(0, (flowRound / NT_COST_CAP_YI) * 100), 1);
       const costRemain = Math.max(0, Math.round(NT_COST_CAP_YI - flowRound));
 
       const mainDays = (Date.parse(`${lastDt}T00:00:00Z`) - Date.parse('2026-10-01T00:00:00Z')) / 86400000;
@@ -734,16 +762,16 @@ async function buildPayload(env, ctx) {
     console.log(JSON.stringify({ level: 'error', tag: 'sina_batch', err: String(e) }));
     return {};
   });
-  const macroNtPromise = kvCachedJson(env, ctx, 'jiuquan-macro-nt-v1', 900, false, async (stale) => {
+  const macroNtPromise = kvCachedJson(env, ctx, 'jiuquan-macro-nt-v2', 900, async (stale) => {
     const fresh = await fetchJiuquanMacroAndNt();
-    if (!fresh.nt_pos && stale?.nt_pos) fresh.nt_pos = stale.nt_pos;
-    if (!fresh.cn_fg && stale?.cn_fg) fresh.cn_fg = stale.cn_fg;
-    if (!fresh.us_fg && stale?.us_fg) fresh.us_fg = stale.us_fg;
-    if (!fresh.eb_temp && stale?.eb_temp) fresh.eb_temp = stale.eb_temp;
-    if (!fresh.bonds && stale?.bonds) fresh.bonds = stale.bonds;
+    for (const key of Object.keys(fresh)) fresh[key] = keepSeries(fresh[key], stale?.[key]);
     return fresh;
   });
-  const peaksPromise = kvCachedJson(env, ctx, 'peaks-250d-v1', 43200, false, async (stale) => {
+  // 故障期间缩短重试间隔，避免一轮上游超时导致半天无法判断回撤。
+  const peaksTtl = data => Object.keys(ASSETS).every(
+    key => historyStatus(data.assets?.[key] || {}, cst.date) === 'ok',
+  ) ? 43200 : 1800;
+  const peaksPromise = kvCachedJson(env, ctx, 'peaks-250d-v3', peaksTtl, async (stale) => {
     const q = await quotesPromise;
     return computePeaks(q, stale);
   });
@@ -758,15 +786,17 @@ async function buildPayload(env, ctx) {
 
   const assetsOut = {};
   for (const [key, cfg] of Object.entries(ASSETS)) {
-    let q = quotes[cfg.sina_code];
-    if (!q && cfg.sina_fallback && quotes[cfg.sina_fallback]) {
-      const fq = quotes[cfg.sina_fallback];
-      q = { ...fq, price: round(fq.price * 105.4, 2) };
-    }
     const pk = assetsPk[key] || {};
-    const price = q ? q.price : (pk.prev_close ?? null);
-    const chgPct = q ? q.chg_pct : 0;
-    const quoteTime = q ? q.quote_time : (pk.prev_date || '');
+    const q = quotes[cfg.sina_code];
+    const proxy = !q && cfg.sina_fallback ? quotes[cfg.sina_fallback] : null;
+    const close = validPrice(pk.prev_close) ? pk.prev_close : null;
+    const price = q ? q.price : proxy ? round(proxy.price * GOLD_PROXY_SCALE, 2) : close;
+    const status = q ? 'quoted' : proxy ? 'proxy' : close != null ? 'fallback' : 'missing';
+    const source = q ? cfg.sina_code : proxy ? cfg.sina_fallback : close != null ? 'prev_close' : '';
+    const chgPct = q?.chg_pct ?? null;
+    const quoteTime = (q || proxy)?.quote_time ?? (close != null ? pk.prev_date || '' : '');
+    const history = historyStatus(pk, cst.date);
+    const canEvaluate = status === 'quoted' && (cfg.mode === 'price' || (cfg.mode === 'dd' && history === 'ok'));
 
     const rq = cfg.ref_sina ? quotes[cfg.ref_sina] : null;
     const refInfo = rq ? {
@@ -778,7 +808,7 @@ async function buildPayload(env, ctx) {
     } : null;
 
     let qdiiEtf = null;
-    if (cfg.cn_etf) {
+    if (cfg.cn_etf && q && chgPct != null) {
       const [etfSym, navSym, ticker] = cfg.cn_etf;
       const eq = quotes[etfSym];
       const nq = quotes[navSym];
@@ -804,8 +834,8 @@ async function buildPayload(env, ctx) {
     let low = pk.low ?? null;
     let lowDate = pk.low_date || '';
     const ma250 = pk.ma250 ?? null;
-    if (price != null && peak != null && price > peak) { peak = price; peakDate = cst.date; }
-    if (price != null && low != null && price < low) { low = price; lowDate = cst.date; }
+    if (q && peak != null && price > peak) { peak = price; peakDate = quoteTime.slice(0, 10); }
+    if (q && low != null && price < low) { low = price; lowDate = quoteTime.slice(0, 10); }
 
     const dd = peak && price != null ? round(((peak - price) / peak) * 100, 2) : null;
     const upFromLow = low && price != null ? round(((price - low) / low) * 100, 2) : null;
@@ -817,37 +847,42 @@ async function buildPayload(env, ctx) {
     const trigList = [];
     let trigHit = null;
     let nextTrig = null;
+    let distToNextPct = null;
     for (const t of cfg.triggers || []) {
       const item = { ...t, ex_key: `${key}_${t.id}` };
+      let target = null;
       if (cfg.mode === 'price') {
+        target = t.price;
         item.target_price = t.price;
-        item.hit = price != null && price <= t.price;
+        item.hit = canEvaluate && price <= target;
         item.dd_from_peak = peak ? round(((peak - t.price) / peak) * 100, 1) : null;
       } else if (cfg.mode === 'dd') {
-        item.target_price = peak ? round(peak * (1 - t.dd), cfg.dec) : null;
-        item.hit = dd != null && dd / 100 >= t.dd;
+        target = history === 'ok' ? peak * (1 - t.dd) : null;
+        item.target_price = round(target, cfg.dec);
+        // 展示值才四舍五入。容差仅吸收浮点误差，例如 1.14 × 0.85。
+        item.hit = canEvaluate && price <= target + peak * 1e-12;
         item.dd_from_peak = round(t.dd * 100, 1);
       } else {
         item.target_price = null;
         item.hit = false;
       }
       trigList.push(item);
+      if (item.hit) trigHit = item; // 兼容旧版，所有命中仍在 trig_list 中。
+      else if (canEvaluate && target != null && !nextTrig) {
+        nextTrig = item;
+        distToNextPct = round(((target - price) / price) * 100, 2);
+      }
     }
-    for (let i = trigList.length - 1; i >= 0; i--) {
-      if (trigList[i].hit) { trigHit = trigList[i]; break; }
-    }
-    for (const t of trigList) {
-      if (!t.hit) { nextTrig = t; break; }
-    }
-    const distToNextPct = nextTrig?.target_price && price
-      ? round(((nextTrig.target_price - price) / price) * 100, 2)
-      : null;
 
     assetsOut[key] = {
       key, name: cfg.name, subtitle: cfg.subtitle, pool: cfg.pool, mode: cfg.mode,
       unit: cfg.unit || '', prefix: cfg.prefix || '', dec: cfg.dec,
       anchor_label: cfg.anchor_label, dca_text: cfg.dca_text, note: cfg.note || null,
       price, chg_pct: chgPct, quote_time: quoteTime, ref: refInfo, qdii_etf: qdiiEtf,
+      quote_status: status, quote_source: source,
+      history_status: history, history_source: key === 'gold' ? '518880_scaled' : cfg.kline_src[1],
+      ...(key === 'gold' ? { history_basis: pk.history_basis ?? null } : {}),
+      history_date: pk.prev_date || '',
       peak, peak_date: peakDate, low, low_date: lowDate, ma250,
       drawdown: dd, up_from_low: upFromLow, vs_ma250: vsMa250, range_pos: rangePos,
       trig_list: trigList, trig_hit: trigHit, next_trig: nextTrig, dist_to_next_pct: distToNextPct,
@@ -857,23 +892,25 @@ async function buildPayload(env, ctx) {
   // 盘中4宽基量比
   const [paceRatio, isTrading] = aShareElapsedRatio(cst);
   let totAmt = 0, totEst = 0, totAvg20 = 0, spikeDownCnt = 0, chgSum = 0;
+  let complete = true;
   for (const nt of NATIONAL_TEAM) {
     const q = quotes[nt.code];
     const pk = ntPk[nt.code] || {};
-    const chgPct = q ? q.chg_pct : 0;
+    const chgPct = q?.chg_pct;
     const amt = q?.amount_yi || 0;
     const avg20 = pk.avg20_yi || 0;
+    if (q?.quote_date !== cst.date || chgPct == null || amt <= 0 || avg20 <= 0 || pk.stale) complete = false;
     const est = isTrading && amt > 0 ? round(amt / paceRatio, 2) : amt;
     const ratio = avg20 > 0 ? round(est / avg20, 2) : null;
-    if (ratio != null && ratio >= 1.8 && chgPct <= 0.3) spikeDownCnt++;
+    if (ratio != null && ratio >= 1.8 && chgPct != null && chgPct <= 0.3) spikeDownCnt++;
     totAmt += amt;
     totEst += est;
     totAvg20 += avg20;
-    chgSum += chgPct;
+    chgSum += chgPct ?? 0;
   }
-  const totRatio = totAvg20 > 0 ? round(totEst / totAvg20, 2) : null;
+  const totRatio = complete ? round(totEst / totAvg20, 2) : null;
   const avgChg = chgSum / NATIONAL_TEAM.length;
-  const liveSupport = (totRatio != null && totRatio >= 1.6 && avgChg <= 0.2) || spikeDownCnt >= 2;
+  const liveSupport = isTrading && complete && ((totRatio >= 1.6 && avgChg <= 0.2) || spikeDownCnt >= 2);
 
   const dxyQ = quotes.DINIW;
   const cnhQ = quotes.fx_susdcnh;
@@ -885,6 +922,7 @@ async function buildPayload(env, ctx) {
     cn10y: bonds.cn10y ?? null,
     cn10y_bp: bonds.cn10y_bp ?? null,
     bonds_date: bonds.date || '',
+    bonds_stale: !!bonds.stale,
     dxy: dxyQ ? round(dxyQ.price, 2) : null,
     dxy_chg: dxyQ ? dxyQ.chg_pct : null,
     usdcnh: cnhQ ? round(cnhQ.price, 4) : null,
@@ -921,6 +959,7 @@ async function buildPayload(env, ctx) {
 
   return {
     data: {
+      schema_version: 2,
       source: 'cloudflare-worker-live',
       updated_at: cst.full,
       peaks_updated: peaks?.updated_at || '',
@@ -933,16 +972,18 @@ async function buildPayload(env, ctx) {
         tot_avg20_yi: round(totAvg20, 1),
         tot_ratio: totRatio,
         status: liveSupport ? 'support' : 'calm',
-        label: liveSupport ? '疑似国家队放量托底' : '盘中平稳',
+        label: !isTrading ? '非交易时段' : !complete ? '盘中行情不完整'
+          : liveSupport ? '疑似国家队放量托底' : '盘中平稳',
         pos: jq?.nt_pos || null,
       },
       sentiment: {
         cn_fg: cnFgOut,
         us_vix: {
           value: vixVal,
-          chg: vq?.chg ?? 0,
-          chg_pct: vq?.chg_pct ?? 0,
+          chg: vq?.chg ?? null,
+          chg_pct: vq?.chg_pct ?? null,
           quote_time: vq?.quote_time || vixPk.prev_date || '',
+          quote_status: vq ? 'quoted' : vixVal != null ? 'fallback' : 'missing',
           high250: vixHigh,
           high250_date: vixPk.peak_date || '',
           low250: vixLow,
@@ -987,7 +1028,7 @@ export default {
         const res = await cachedEdgeResponse(
           ctx,
           url.origin,
-          manualRefresh ? 'api-data-manual-v2' : 'api-data-v2',
+          manualRefresh ? 'api-data-manual-v4' : 'api-data-v4',
           manualRefresh ? 5 : 20,
           async () => buildPayload(env, ctx),
         );
