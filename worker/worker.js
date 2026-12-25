@@ -243,7 +243,7 @@ async function kvCachedJson(env, ctx, key, ttlSec, producer) {
   return { data: finalData, cache: fresh != null ? 'kv-miss' : 'kv-stale' };
 }
 
-async function cachedEdgeResponse(ctx, origin, cacheKey, ttlSec, producer) {
+async function cachedEdgeResponse(ctx, origin, cacheKey, ttlSec, producer, shouldCache = () => true) {
   const cache = caches.default;
   const req = new Request(`${origin}/__cache/${cacheKey}`);
   const hit = await cache.match(req);
@@ -255,7 +255,8 @@ async function cachedEdgeResponse(ctx, origin, cacheKey, ttlSec, producer) {
     }
   }
   const res = await producer();
-  if (res?.data != null) {
+  const cacheable = res?.data != null && shouldCache(res);
+  if (cacheable) {
     const resp = new Response(JSON.stringify(res.data), {
       headers: {
         'Content-Type': 'application/json; charset=utf-8',
@@ -264,7 +265,138 @@ async function cachedEdgeResponse(ctx, origin, cacheKey, ttlSec, producer) {
     });
     ctx.waitUntil(cache.put(req, resp).catch(() => {}));
   }
-  return { ...res, edgeCache: 'miss' };
+  return { ...res, edgeCache: cacheable ? 'miss' : 'bypass' };
+}
+
+const TENCENT_MAP = {
+  sh000510: 'sh000510', sz159352: 'sz159352',
+  sh512890: 'sh512890', sz159307: 'sz159307',
+  sh516650: 'sh516650', sh516150: 'sh516150',
+  sh518880: 'sh518880', sh513500: 'sh513500', sh513100: 'sh513100',
+  sh510300: 'sh510300', sh510310: 'sh510310', sh510050: 'sh510050', sh510500: 'sh510500',
+  gb_inx: 'us.INX', gb_ndx: 'us.NDX',
+};
+
+const PRIMARY_SIGNAL_KEYS = ['a500', 'gold', 'spx', 'ndx', 'div_low'];
+
+function nyLocalToCst(tsStr) {
+  const m = /^(\d{4})-(\d{2})-(\d{2}) (\d{2}):(\d{2}):(\d{2})$/.exec(String(tsStr || '').trim());
+  if (!m) return '';
+  const [, y, mo, d, hh, mm, ss] = m.map(Number);
+  const target = Date.UTC(y, mo - 1, d, hh, mm, ss);
+  const nyAsUtc = (ms) => {
+    const p = Object.fromEntries(new Intl.DateTimeFormat('en-CA', {
+      timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit',
+      hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23',
+    }).formatToParts(ms).map((x) => [x.type, x.value]));
+    const h = +p.hour === 24 ? 0 : +p.hour;
+    return Date.UTC(+p.year, +p.month - 1, +p.day, h, +p.minute, +p.second);
+  };
+  let utc = target + (target - nyAsUtc(target));
+  utc += target - nyAsUtc(utc);
+  const cst = new Date(utc + 8 * 3600 * 1000);
+  const pad = (x) => String(x).padStart(2, '0');
+  return `${cst.getUTCFullYear()}-${pad(cst.getUTCMonth() + 1)}-${pad(cst.getUTCDate())} ${pad(cst.getUTCHours())}:${pad(cst.getUTCMinutes())}:${pad(cst.getUTCSeconds())}`;
+}
+
+async function fetchTencentBackup(missingSinaCodes, timeout = 5000) {
+  const pairs = missingSinaCodes.filter((c) => TENCENT_MAP[c]).map((c) => [c, TENCENT_MAP[c]]);
+  if (!pairs.length) return {};
+  const qqToSina = Object.fromEntries(pairs.map(([s, q]) => [q, s]));
+  const url = `https://qt.gtimg.cn/q=${pairs.map(([, q]) => q).join(',')}`;
+  let text = '';
+  try {
+    const res = await fetchWithTimeout(url, { Referer: 'https://gu.qq.com/' }, timeout);
+    const buf = await res.arrayBuffer();
+    try {
+      text = new TextDecoder('gb18030').decode(buf);
+    } catch {
+      text = new TextDecoder('utf-8').decode(buf);
+    }
+  } catch (e) {
+    console.log(JSON.stringify({ level: 'warn', tag: 'tencent_backup', err: String(e) }));
+    return {};
+  }
+
+  const out = {};
+  const re = /v_([\w.]+)="([^"]*)"/g;
+  let m;
+  while ((m = re.exec(text)) !== null) {
+    const qqCode = m[1];
+    const sinaCode = qqToSina[qqCode];
+    const body = m[2];
+    if (!sinaCode || !body) continue;
+    const fs = body.split('~');
+    if (fs.length < 35) continue;
+    const price = Number(fs[3]);
+    const prev = Number(fs[4]);
+    if (!validPrice(price)) continue;
+    const rawChg = Number(fs[32]);
+    const chgPct = Number.isFinite(rawChg)
+      ? round(rawChg, 2)
+      : (validPrice(prev) ? round(((price - prev) / prev) * 100, 2) : null);
+    const low = Number(fs[34]);
+    if (qqCode.startsWith('us.')) {
+      const quoteTime = nyLocalToCst(fs[30]);
+      if (!quoteTime) continue;
+      out[sinaCode] = {
+        name: fs[1],
+        price,
+        prev: validPrice(prev) ? prev : price,
+        chg_pct: chgPct,
+        session_low: validPrice(low) ? low : NaN,
+        quote_time: quoteTime,
+        source: `qq:${qqCode}`,
+      };
+    } else {
+      const rawTime = String(fs[30] || '').trim();
+      if (!/^\d{14}$/.test(rawTime)) continue;
+      const dt = `${rawTime.slice(0, 4)}-${rawTime.slice(4, 6)}-${rawTime.slice(6, 8)}`;
+      const tm = `${rawTime.slice(8, 10)}:${rawTime.slice(10, 12)}:${rawTime.slice(12, 14)}`;
+      const amtWan = Number(fs[37]);
+      out[sinaCode] = {
+        name: fs[1],
+        price,
+        prev: validPrice(prev) ? prev : price,
+        chg_pct: chgPct,
+        session_low: validPrice(low) ? low : NaN,
+        amount_yi: Number.isFinite(amtWan) ? round(amtWan / 1e4, 2) : 0,
+        quote_date: dt,
+        quote_time: `${dt} ${tm}`,
+        source: `qq:${qqCode}`,
+      };
+    }
+  }
+  return out;
+}
+
+async function fetchQuotesWithBackup(codes) {
+  let quotes = {};
+  let sinaFailed = false;
+  try {
+    quotes = await fetchSinaBatch(codes, 7500);
+  } catch (e) {
+    sinaFailed = true;
+    console.log(JSON.stringify({ level: 'warn', tag: 'sina_batch_1', err: String(e) }));
+  }
+  if (sinaFailed || Object.keys(quotes).length === 0) {
+    try {
+      const retry = await fetchSinaBatch(codes, 5500);
+      if (Object.keys(retry).length > 0) quotes = retry;
+    } catch (e) {
+      console.log(JSON.stringify({ level: 'error', tag: 'sina_batch_2', err: String(e) }));
+    }
+  }
+  const missing = codes.filter((c) => !quotes[c] && TENCENT_MAP[c]);
+  if (missing.length) {
+    const backup = await fetchTencentBackup(missing, 5000);
+    const rescued = Object.keys(backup);
+    if (rescued.length) {
+      Object.assign(quotes, backup);
+      console.log(JSON.stringify({ level: 'info', tag: 'tencent_backup', count: rescued.length, codes: rescued }));
+    }
+  }
+  return goldRetry(quotes);
 }
 
 async function fetchSinaBatch(codes, timeout = 8000) {
@@ -392,16 +524,16 @@ function goldProblem(q) {
   const stale=Date.now()-stamp>900000;
   if (w>=2 && w<=6 && m<=150) return stale?'delayed':'';
   if (weekday && m>=1200) return stale || older(1200)?'delayed':'';
-  if (weekday && m>930) return older(928)?'delayed':'';
+  if (weekday && m>930) return older(915)?'delayed':'';
   if (weekday && m>=540) return stale || older(540)?'delayed':'';
-  return older(148,w===0?1:w===1?2:0)?'delayed':'';
+  return older(135,w===0?1:w===1?2:0)?'delayed':'';
 }
 
 async function goldRetry(quotes) {
   const reason = goldProblem(quotes.gds_AUTD);
   if (!reason) return quotes;
   try {
-    const retry = (await fetchSinaBatch(['gds_AUTD'], 2500)).gds_AUTD;
+    const retry = (await fetchSinaBatch(['gds_AUTD'], 3500)).gds_AUTD;
     if (!goldProblem(retry)) quotes.gds_AUTD = { ...retry, retried: true };
   } catch { /* retain the original timestamp for diagnostics */ }
   const remaining = goldProblem(quotes.gds_AUTD);
@@ -415,7 +547,7 @@ async function goldCloses(prior) {
   const start = new Date(Date.parse(end) - 10 * DAY_MS).toISOString().slice(0, 10);
   try {
     const url = 'https://www.sge.com.cn/sjzx/quotation_daily_new?end_date=' + end + '&start_date=' + start;
-    const html = await (await fetchWithTimeout(url, {}, 4500)).text();
+    const html = await (await fetchWithTimeout(url, {}, 8000)).text();
     for (const row of html.split('</tr>')) {
       if (!row.includes('Au(T+D)')) continue;
       const fields = [...row.replace(/<!--[\s\S]*?-->/g, '').matchAll(/<td[^>]*>\s*([^<]*)<\/td>/gi)].map(m=>m[1].trim());
@@ -847,12 +979,14 @@ async function buildPayload(env, ctx) {
   }
   for (const nt of NATIONAL_TEAM) codeSet.add(nt.code);
 
-  // 完全并行：实时新浪 + 15m KV 宏观/国家队 + 12h KV 250日K线（不开放外部强刷KV，严守免费写入配额）
-  const quotesPromise = fetchSinaBatch([...codeSet].sort()).catch((e) => {
-    console.log(JSON.stringify({ level: 'error', tag: 'sina_batch', err: String(e) }));
-    return {};
-  }).then(goldRetry);
-  const closesPromise = kvCachedJson(env, ctx, 'gold-close-v1', 3600, goldCloses);
+  // 完全并行：实时新浪（失败重试+腾讯兜底）+ 15m KV 宏观/国家队 + 12h KV 250日K线
+  const quotesPromise = fetchQuotesWithBackup([...codeSet].sort());
+  const closesTtl = (data) => {
+    if (!Array.isArray(data) || !data.length) return 1800;
+    if (data.at(-1).date === cst.date) return 21600;
+    return cst.weekday >= 1 && cst.weekday <= 5 && cst.mins >= 930 ? 3600 : 14400;
+  };
+  const closesPromise = kvCachedJson(env, ctx, 'gold-close-v1', closesTtl, goldCloses);
   const macroNtPromise = kvCachedJson(env, ctx, 'jiuquan-macro-nt-v3', 900, async (stale) => {
     const fresh = await fetchJiuquanMacroAndNt();
     for (const key of Object.keys(fresh)) fresh[key] = keepSeries(fresh[key], stale?.[key]);
@@ -885,7 +1019,7 @@ async function buildPayload(env, ctx) {
     const price = q ? q.price : proxy ? round(proxy.price * GOLD_PROXY_SCALE, 2) : close;
     const goldIssue = key === 'gold' ? goldProblem(q) : '';
     const status = q ? (goldIssue ? 'delayed' : 'quoted') : proxy ? 'proxy' : close != null ? 'fallback' : 'missing';
-    const source = q ? cfg.sina_code : proxy ? cfg.sina_fallback : official ? 'SGE' : close != null ? 'prev_close' : '';
+    const source = q ? (q.source || cfg.sina_code) : proxy ? (proxy.source || cfg.sina_fallback) : official ? 'SGE' : close != null ? 'prev_close' : '';
     const chgPct = q?.chg_pct ?? null;
     const quoteTime = (q || proxy)?.quote_time ?? (close != null ? official?.date || pk.prev_date || '' : '');
     const history = historyStatus(pk, cst.date);
@@ -1118,23 +1252,28 @@ export default {
         headers: { 'Content-Type': 'application/json; charset=utf-8', ...cors },
       });
     }
-    if (url.pathname === '/' || url.pathname === '/api/data') {
+    if (url.pathname === '/api/data') {
       const t0 = Date.now();
       const manualRefresh = url.searchParams.get('refresh') === '1';
+      const isCacheable = (res) => {
+        const assets = res?.data?.assets;
+        return !!(assets && res.meta?.sinaCount > 0 && PRIMARY_SIGNAL_KEYS.every((k) => assets[k]?.quote_status === 'quoted'));
+      };
       try {
-        // 普通请求 20s 边缘缓存；手动 ?refresh=1 独立 5s 防抖缓存，既能立即强刷又防恶意刷上游
+        // 普通请求 20s 边缘缓存；手动 ?refresh=1 独立 5s 防抖缓存；降级结果不写入边缘缓存
         const res = await cachedEdgeResponse(
           ctx,
           url.origin,
-          manualRefresh ? 'api-data-manual-v5' : 'api-data-v5',
+          manualRefresh ? 'api-data-manual-v6' : 'api-data-v6',
           manualRefresh ? 5 : 20,
           async () => buildPayload(env, ctx),
+          isCacheable,
         );
         const ms = Date.now() - t0;
         return new Response(JSON.stringify(res.data), {
           headers: {
             'Content-Type': 'application/json; charset=utf-8',
-            'Cache-Control': 'public, max-age=15',
+            'Cache-Control': res.edgeCache === 'bypass' ? 'no-store' : 'public, max-age=15',
             'X-Worker-Ms': String(ms),
             'X-Cache-Edge': res.edgeCache || 'none',
             'X-Cache-Peaks': res.meta?.peaksCache || 'edge',

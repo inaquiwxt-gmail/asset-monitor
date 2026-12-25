@@ -26,7 +26,46 @@ const localParts = (ts, tz) => {
 };
 export const beijingDay = (now=Date.now()) => new Date(now+480*MIN).toISOString().slice(0,10);
 
-// Conservative freshness budget. No exchange holiday calendar: show uncertainty on long closures.
+function easterUtc(y) {
+  const a = y % 19, b = Math.floor(y / 100), c = y % 100;
+  const d = Math.floor(b / 4), e = b % 4, f = Math.floor((b + 8) / 25);
+  const g = Math.floor((b - f + 1) / 3), h = (19 * a + b - d - g + 15) % 30;
+  const i = Math.floor(c / 4), k = c % 4, l = (32 + 2 * e + 2 * i - h - k) % 7;
+  const m = Math.floor((a + 11 * h + 22 * l) / 451);
+  return Date.UTC(y, Math.floor((h + l - 7 * m + 114) / 31) - 1, ((h + l - 7 * m + 114) % 31) + 1);
+}
+function nthWeekday(y, m, wd, n) {
+  const first = new Date(Date.UTC(y, m, 1)).getUTCDay();
+  return Date.UTC(y, m, 1 + ((wd - first + 7) % 7) + (n - 1) * 7);
+}
+function lastWeekday(y, m, wd) {
+  const last = new Date(Date.UTC(y, m + 1, 0));
+  return Date.UTC(y, m, last.getUTCDate() - ((last.getUTCDay() - wd + 7) % 7));
+}
+function observed(y, m, d) {
+  const t = Date.UTC(y, m, d), wd = new Date(t).getUTCDay();
+  return wd === 6 ? t - DAY : wd === 0 ? t + DAY : t;
+}
+// Standard NYSE full holidays (0) and 13:00 ET early closes (780).
+function usCloseMinutes(day) {
+  const dt = new Date(day), w = dt.getUTCDay();
+  if (w === 0 || w === 6) return 0;
+  const y = dt.getUTCFullYear();
+  const ny = Date.UTC(y, 0, 1);
+  const nyObs = new Date(ny).getUTCDay() === 0 ? ny + DAY : ny;
+  const thanksgiving = nthWeekday(y, 10, 4, 4);
+  const holidays = [
+    nyObs, nthWeekday(y, 0, 1, 3), nthWeekday(y, 1, 1, 3), easterUtc(y) - 2 * DAY,
+    lastWeekday(y, 4, 1), observed(y, 5, 19), observed(y, 6, 4),
+    nthWeekday(y, 8, 1, 1), thanksgiving, observed(y, 11, 25),
+  ];
+  if (holidays.includes(day)) return 0;
+  const early = [thanksgiving + DAY];
+  if (w <= 4) early.push(Date.UTC(y, 6, 3), Date.UTC(y, 11, 24));
+  return early.includes(day) ? 780 : 960;
+}
+
+// Conservative freshness budget. Accounts for NYSE holidays/early closes and 15m US free-feed lag.
 function expired(key, time, now) {
   const us = key === 'spx' || key === 'ndx';
   const tz = us ? 'America/New_York' : 'Asia/Shanghai';
@@ -34,27 +73,38 @@ function expired(key, time, now) {
   const workday = weekday >= 1 && weekday <= 5;
   const q = localParts(time,tz);
   const older = (date,minute) => q.day<date || (q.day===date && q.mins<minute);
-  const during = start => older(day,start) || now-time > 15*MIN;
-  // Outside a session, allow two minutes for a close stamped just before the bell.
+  const maxAge = us ? 30*MIN : 15*MIN;
+  const during = start => older(day,start) || now-time > maxAge;
   if (key==='gold') {
     const overnight=weekday>=2 && weekday<=6;
     if (overnight && mins<=150) return now-time>15*MIN;
     if (workday && mins>=1200) return during(1200);
-    if (workday && mins>930) return older(day,928);
+    if (workday && mins>930) return older(day,915);
     // SGE continuous day session since June 2019 (notice 5145453).
     if (workday && mins>=540) return during(540);
     const lastNight = day - (weekday===0?1:weekday===1?2:0)*DAY;
-    return older(lastNight,148);
+    return older(lastNight,135);
   }
-  const close=us ? 960 : 900;
+  if (us) {
+    const close = usCloseMinutes(day);
+    if (close && mins >= 570) {
+      if (mins > close + 20) return older(day, close - 5);
+      if (mins > close) return older(day, close - 20) || now - time > maxAge;
+      return during(570);
+    }
+    let prior = day - DAY;
+    while (!usCloseMinutes(prior)) prior -= DAY;
+    return older(prior, usCloseMinutes(prior) - 5);
+  }
+  const close=900;
   if (workday && mins>=570) {
-    if (mins>close) return older(day,close-2);
-    if (us || mins<=690) return during(570);
-    return mins>=780 ? during(780) : older(day,688);
+    if (mins>close) return older(day,close-5);
+    if (mins<=690) return during(570);
+    return mins>=780 ? during(780) : older(day,685);
   }
   let prior=day-DAY;
   while ([0,6].includes(new Date(prior).getUTCDay())) prior-=DAY;
-  return older(prior,close-2);
+  return older(prior,close-5);
 }
 
 export function quoteIssue(asset, key, asOf) {

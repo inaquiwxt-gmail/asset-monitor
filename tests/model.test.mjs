@@ -267,4 +267,25 @@ test('gold continuous session rejects a stale lunch quote and accepts a midnight
   assert.ok(quoteIssue(gold,'gold',quoteDate(day+' 12:30:00')));
   gold.quote_time='2026-12-22 23:59:58';
   assert.equal(quoteIssue(gold,'gold',quoteDate(day+' 00:01:00')),'');
+  gold.quote_time=day+' 15:20:00';
+  assert.equal(quoteIssue(gold,'gold',quoteDate(day+' 18:30:00')),'');
+  gold.quote_time=day+' 15:00:00';
+  assert.ok(quoteIssue(gold,'gold',quoteDate(day+' 18:30:00')));
+});
+
+test('US freshness honors NYSE early closes, holidays and 15m free-feed lag',()=>{
+  const {spx,ndx}=fixture().assets;
+  // 2026-12-24 Christmas Eve 13:00 EST early close -> 2026-12-25 02:19:46 CST
+  spx.quote_time='2026-12-25 02:19:46';
+  ndx.quote_time='2026-12-25 03:15:59';
+  for (const at of ['2026-12-25 11:30:00', '2026-12-25 23:30:00', '2026-12-27 14:00:00']) {
+    assert.equal(quoteIssue(spx,'spx',quoteDate(at)),'',at);
+    assert.equal(quoteIssue(ndx,'ndx',quoteDate(at)),'',at);
+  }
+  spx.quote_time='2026-12-25 00:00:00'; // 11:00 EST on Dec 24 is before early close
+  assert.ok(quoteIssue(spx,'spx',quoteDate('2026-12-25 11:30:00')));
+  // Regular session 20m free-feed delay is accepted; >30m is rejected
+  spx.quote_time=day+' 22:40:00'; // 09:40 EST
+  assert.equal(quoteIssue(spx,'spx',quoteDate(day+' 23:00:00')),'');
+  assert.ok(quoteIssue(spx,'spx',quoteDate(day+' 23:11:00')));
 });

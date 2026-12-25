@@ -25,7 +25,8 @@ function setup(t) {
     },
   };
   const previous = globalThis.caches;
-  globalThis.caches = { default: { async match() {}, async put() {} } };
+  fixture.cachePuts = 0;
+  globalThis.caches = { default: { async match() {}, async put() { fixture.cachePuts++; } } };
   t.after(() => { if (previous) globalThis.caches = previous; else delete globalThis.caches; });
   t.mock.method(Date, 'now', () => fixture.now);
   t.mock.method(globalThis, 'fetch', async url => {
@@ -35,7 +36,15 @@ function setup(t) {
       fixture.retries=(fixture.retries||0)+1;
       return new Response(fixture.retry||'');
     }
-    if (hostname === 'hq.sinajs.cn') return new Response(fixture.quotes.join('\n'));
+    if (hostname === 'hq.sinajs.cn') {
+      fixture.sinaCalls=(fixture.sinaCalls||0)+1;
+      if (fixture.failSinaOnce && fixture.sinaCalls===1) throw new Error('network blip');
+      return new Response(fixture.quotes.join('\n'));
+    }
+    if (hostname === 'qt.gtimg.cn') {
+      if (fixture.tencent != null) return new Response(fixture.tencent);
+      throw new Error('Unexpected request ' + url);
+    }
     if (hostname === 'proxy.finance.qq.com') {
       const symbol = searchParams.get('param').split(',')[0];
       const { peak = 100, close = peak, count = 250, age = 1 } = fixture.history[symbol] || {};
@@ -52,8 +61,10 @@ function setup(t) {
     }
     throw new Error('Unexpected request ' + url);
   });
+  fixture.fetchRaw = (path = '/api/data') =>
+    worker.fetch(new Request('https://example.org' + path), env, { waitUntil() {} });
   fixture.read = async () => {
-    const response = await worker.fetch(new Request('https://example.org/api/data'), env, { waitUntil() {} });
+    const response = await fixture.fetchRaw('/api/data');
     assert.equal(response.status, 200);
     const data = await response.json();
     assert.equal(data.schema_version, 2);
@@ -258,4 +269,51 @@ test('an old afternoon print is not a close, but the previous night close is val
   f.now=Date.parse('2026-12-28T07:00:00+08:00');
   f.quotes=[goldQuote('02:29:55',742).replace(today,'2026-12-26')];
   assert.equal((await f.read()).assets.gold.quote_status,'quoted');
+});
+
+test('root path returns 404, Sina batch retries on blip, and degraded payloads bypass edge cache',async t=>{
+  const f=setup(t);
+  const rootRes=await f.fetchRaw('/');
+  assert.equal(rootRes.status,404);
+
+  // Degraded payload (missing primary signals) must not populate edge cache
+  f.quotes=[cn('sh000510',4720)];
+  const degraded=await f.fetchRaw('/api/data');
+  assert.equal(degraded.headers.get('X-Cache-Edge'),'bypass');
+  assert.equal(degraded.headers.get('Cache-Control'),'no-store');
+  assert.equal(f.cachePuts,0);
+
+  // Transient Sina failure retries once and caches only when all 5 primary signals are quoted
+  f.failSinaOnce=true;
+  f.sinaCalls=0;
+  f.quotes=[
+    cn('sh000510',4720), goldQuote('09:59:50',778), us(7318),
+    quote('gb_ndx',['NDX',27528,-1,today+' 05:00:00']), cn('sh512890',1.246),
+  ];
+  const healthy=await f.fetchRaw('/api/data');
+  assert.equal(f.sinaCalls,2);
+  assert.equal(healthy.headers.get('X-Cache-Edge'),'miss');
+  assert.equal(f.cachePuts,1);
+});
+
+test('Tencent backup rescues missing A-share and US quotes with NY-to-Beijing timestamp conversion',async t=>{
+  const f=setup(t);
+  f.quotes=[goldQuote('09:59:50',778)];
+  const qqRow=(code,parts)=>`v_${code}="${parts.join('~')}";`;
+  const a500Fields=Array(40).fill('0');
+  a500Fields[0]='1'; a500Fields[1]='中证A500'; a500Fields[3]='4699.43'; a500Fields[4]='4726.73';
+  a500Fields[30]='20261223100000'; a500Fields[32]='-0.58'; a500Fields[34]='4690.00'; a500Fields[37]='23318694';
+  const spxFields=Array(40).fill('0');
+  spxFields[0]='200'; spxFields[1]='标普500'; spxFields[3]='7430.93'; spxFields[4]='7378.44';
+  spxFields[30]='2026-12-22 16:00:00'; spxFields[32]='0.71'; spxFields[34]='7393.87';
+  f.tencent=[qqRow('sh000510',a500Fields), qqRow('us.INX',spxFields)].join('\n');
+  const {assets:{a500,spx}}=await f.read();
+  assert.equal(a500.quote_status,'quoted');
+  assert.equal(a500.quote_source,'qq:sh000510');
+  assert.equal(a500.price,4699.43);
+  assert.equal(a500.quote_time,'2026-12-23 10:00:00');
+  assert.equal(spx.quote_status,'quoted');
+  assert.equal(spx.quote_source,'qq:us.INX');
+  assert.equal(spx.price,7430.93);
+  assert.equal(spx.quote_time,'2026-12-23 05:00:00');
 });

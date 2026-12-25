@@ -1,4 +1,4 @@
-import { macroReadings, CORE, INCOME, WATCH, SIGNALS, STORE, readBook, record, summarize, quoteDate } from './model.js?v=3';
+import { macroReadings, CORE, INCOME, WATCH, SIGNALS, STORE, readBook, record, summarize, quoteDate } from './model.js?v=4';
 
 const $ = id=>document.getElementById(id);
 const api='https://api.inaqui.cn/api/data';
@@ -311,7 +311,7 @@ function strategy(){
     <p>A500 参考 4615 点，黄金参考 735 元/克。美股、红利按近 250 日收盘高点回撤分档。每档分两笔，间隔 1–2 周观察。A 股恐贪低于 25 或 VIX 达到 30 时作为情绪参考。</p>
     <p>原观察窗口为 2027 年一季度末至三季度。结合持仓估算、美债 10 年期收益率与情绪变化复查，预设日期不参与触发判断。</p>
     <p>提前观察线为 A500 4750 点、黄金 760 元/克、标普回撤 10%、纳指回撤 15%、红利回撤 6%。观察和历史触达不计入执行，复盘数据以已采集交易日为准。</p>
-    <p>统计来源为公开行情和第三方估算。交易时段按工作日近似判断，未纳入节假日，休市期间可能提示待确认。黄金日间连续交易，主报价延迟、缺失或使用替代价时暂停触发。</p></details>`;
+    <p>统计来源为公开行情和第三方估算。A股与黄金按工作日近似判断，美股已纳入常规节假日与提前收盘日，其余休市期间可能提示待确认。黄金日间连续交易，主报价延迟、缺失或使用替代价时暂停触发。</p></details>`;
 }
 
 function panelContents() {
@@ -387,10 +387,20 @@ async function readData(url,timeout) {
   } finally {clearTimeout(id);}
 }
 let lastGold;
+let failStreak=0;
 function display(data,state){
   payload=data;
   mode=state;
   render();
+}
+async function fetchLive(manual) {
+  const query=manual?'?refresh=1&t=':'?t=';
+  try {
+    return await readData(api+query+Date.now(),18000);
+  } catch {
+    await new Promise(r=>setTimeout(r,1200));
+    return await readData(api+query+Date.now(),18000);
+  }
 }
 async function refresh(manual=false) {
   if (busy || preview) return;
@@ -402,23 +412,32 @@ async function refresh(manual=false) {
   const preload=first?snap():null;
   let resolved=false;
   preload?.then(data=>{if(data&&!resolved)display(data,'syncing');});
+  let retrySoon=false;
   try {
-    const data=await readData(api+(manual?'?refresh=1&t=':'?t=')+Date.now(),22000);
+    const data=await fetchLive(manual);
     resolved=true;
+    failStreak=0;
     display(data,'live');
   } catch {
     resolved=true;
-    if (payload) display(payload,'offline');
-    const backup=await (preload||snap());
-    if(backup && (!payload || first || quoteDate(backup.updated_at)>=quoteDate(payload.updated_at))) display(backup,'snapshot');
-    else if (!payload) {
-      $('source').textContent='连接中断';
-      $('content').innerHTML='<section class="banner muted" role="alert">行情与快照均不可用，请稍后刷新。</section>';
+    failStreak++;
+    const payloadAge=payload ? Date.now()-quoteDate(payload.updated_at) : Infinity;
+    if (!first && !manual && mode==='live' && failStreak===1 && payloadAge>=0 && payloadAge<180000) {
+      retrySoon=true;
+      render();
+    } else {
+      if (payload) display(payload,'offline');
+      const backup=await (preload||snap());
+      if(backup && (!payload || first || quoteDate(backup.updated_at)>=quoteDate(payload.updated_at))) display(backup,'snapshot');
+      else if (!payload) {
+        $('source').textContent='连接中断';
+        $('content').innerHTML='<section class="banner muted" role="alert">行情与快照均不可用，请稍后刷新。</section>';
+      }
     }
   } finally {
     busy=false;
     $('refresh').disabled=false;
-    if (!document.hidden) timer=setTimeout(()=>refresh(),mode==='live'?30000:60000);
+    if (!document.hidden) timer=setTimeout(()=>refresh(),retrySoon?10000:mode==='live'?30000:60000);
   }
 }
 loadBook();
