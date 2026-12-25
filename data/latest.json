@@ -1,7 +1,7 @@
 {
   "schema_version": 2,
   "source": "github-snapshot",
-  "updated_at": "2026-12-25 23:09:17 CST",
+  "updated_at": "2026-12-25 23:41:45 CST",
   "peaks_updated": "2026-12-25T15:35:38.098694+08:00",
   "cycle_tag": "康波萧条尾声 → 2028–2030 新周期前夜",
   "assets": {
@@ -108,9 +108,9 @@
       "anchor_label": "个人参考价 735 元/克",
       "dca_text": "760 元进入观察区",
       "note": "同时跟踪美国实际利率和汇率变化，单一指标无法确认转折",
-      "price": 781.75,
-      "chg_pct": 0.02,
-      "quote_time": "2026-12-25 23:08:45",
+      "price": 782.49,
+      "chg_pct": 0.11,
+      "quote_time": "2026-12-25 23:41:29",
       "session_low": 779.89,
       "quote_status": "quoted",
       "quote_source": "gds_AUTD",
@@ -130,10 +130,10 @@
       "low": 753.56,
       "low_date": "2026-11-25",
       "ma250": 960.95,
-      "drawdown": 37.52,
-      "up_from_low": 3.74,
-      "vs_ma250": -18.65,
-      "range_pos": 5.7,
+      "drawdown": 37.46,
+      "up_from_low": 3.84,
+      "vs_ma250": -18.57,
+      "range_pos": 5.8,
       "trig_list": [
         {
           "id": "745",
@@ -173,12 +173,12 @@
         "hit": false,
         "dd_from_peak": 40.5
       },
-      "dist_to_next_pct": -4.7,
+      "dist_to_next_pct": -4.79,
       "xau_cny": {
-        "price": 781.61,
-        "chg_pct": 0.43,
+        "price": 781.51,
+        "chg_pct": 0.41,
         "xau_usd": 3636.8,
-        "usdcnh": 6.6847,
+        "usdcnh": 6.6839,
         "quote_time": "2026-12-25 02:45:00"
       },
       "history_basis": "previous"
@@ -1148,8 +1148,8 @@
     "bonds_stale": false,
     "dxy": 106.12,
     "dxy_chg": 0.0,
-    "usdcnh": 6.6847,
-    "usdcnh_chg": 0.08,
+    "usdcnh": 6.6839,
+    "usdcnh_chg": 0.07,
     "eb_temp": {
       "name": "中证800",
       "score": 12,
