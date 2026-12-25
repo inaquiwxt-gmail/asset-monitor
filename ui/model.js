@@ -2,10 +2,10 @@
 export const CORE = ['a500', 'gold', 'spx', 'ndx'];
 export const INCOME = ['div_low'];
 export const SIGNALS = [...CORE, ...INCOME];
-export const WATCH = ['res_metal', 'res_rare'];
+export const WATCH = ['star50', 'res_metal', 'res_rare'];
 export const NAMES = {
   a500:'中证 A500', gold:'黄金', spx:'标普 500', ndx:'纳指 100',
-  div_low:'红利低波', div_100:'红利低波100', res_metal:'有色金属', res_rare:'稀土永磁',
+  div_low:'红利低波', div_100:'红利低波100', star50:'科创 50', res_metal:'有色金属', res_rare:'稀土永磁',
 };
 export const STORE = 'cycle_monitor_exec_v2';
 export const LEGACY = 'cycle_monitor_exec_v1';

@@ -1,4 +1,4 @@
-import { macroReadings, CORE, INCOME, WATCH, SIGNALS, STORE, readBook, record, summarize, quoteDate } from './model.js?v=4';
+import { macroReadings, CORE, INCOME, WATCH, SIGNALS, STORE, readBook, record, summarize, quoteDate } from './model.js?v=5';
 
 const $ = id=>document.getElementById(id);
 const api='https://api.inaqui.cn/api/data';
@@ -21,6 +21,7 @@ const glyph={
   ndx:'<path d="M5 19V5l14 14V5M9 19v-6m6-2V5"/>',
   div_low:'<path d="M12 3l8 3v5c0 5-4 8-8 10-4-2-8-5-8-10V6zM8 12l3 3 5-6"/>',
   div_100:'<path d="M4 19h16M6 15v-4m6 4V5m6 10V8M4 6l3-3"/>',
+  star50:'<path d="M12 3 9.5 9.5 3 12l6.5 2.5L12 21l2.5-6.5L21 12l-6.5-2.5Z"/>',
   res_metal:'<path d="m12 3 9 5v9l-9 5-9-5V8zM3 8l9 5 9-5m-9 5v9"/>',
   res_rare:'<path d="M2 9l5-5h10l5 5-10 12zM2 9h20M9 4l-2 5 5 12 5-12-2-5"/>',
 };
@@ -220,11 +221,22 @@ function review(x) {
   return `<h3>近期触达复盘</h3><p>${x.key==='gold'?'上金所 Au(T+D)':'日线'} · 截至 ${shortDate(x.a.recent.at(-1).date)} 的 ${x.a.recent.length} 个已采集交易日，含观察线。日线不提供首次触达时刻。</p>${rows.join('')||'<small>已采集日线中没有触达记录</small>'}`;
 }
 
+function watchStrip() {
+  const rows=WATCH.map(key=>{
+    const x=summary.assets[key],a=x.a;
+    const dd=Number.isFinite(a.drawdown)?`距高点 −${num(a.drawdown,1)}%`:'回撤待更新';
+    return `<button data-panel="${key}"><b>${x.name}</b>
+      <span class="${x.issue?'dim':cls(a.chg_pct)}">${price(x)} <em>${x.issue?'待确认':signed(a.chg_pct)}</em></span>
+      <small>${dd}</small></button>`;
+  });
+  return `<section class="premium watch-strip"><b>观察参考（不触发加仓）</b><div>${rows.join('')}</div></section>`;
+}
+
 function home(){
   return `${banner()}<div class="columns">
     <section class="card monitor"><div class="between"><h2>档位监控</h2><small>待办优先 · 按距离排序</small></div>
       <div class="market-row labels"><span>标的</span><span>现价</span><span class="desktop">涨跌幅</span><span>下一档</span><span>距下一档</span><span></span></div>
-      ${summary.rank.map(row).join('')}${premiums()}
+      ${summary.rank.map(row).join('')}${premiums()}${watchStrip()}
     </section>
     <aside>${holdings()}${sentiment()}</aside>
   </div>${macro()}${strategy()}`;
@@ -291,7 +303,7 @@ function assetCard(x,details=false) {
   </section>`;
 }
 function assetsPage(){
-  return [[CORE,'核心资产'],[INCOME,'红利压舱池'],[WATCH,'战略资源观察池']].map(([keys,label])=>
+  return [[CORE,'核心资产'],[INCOME,'红利压舱池'],[WATCH,'观察参考池']].map(([keys,label])=>
     `<h2 class="group">${label}</h2><div class="pair">${keys.map(k=>assetCard(summary.assets[k])).join('')}</div>`).join('')+strategy();
 }
 function archive(){

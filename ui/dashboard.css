@@ -80,6 +80,7 @@ aside {grid-template-rows:auto 1fr}
 .div_100 {color:#128797;background:#e2f6f8}
 .spx {color:#605ac6;background:#eeedfe}
 .ndx {color:#355bad;background:#e9f0ff}
+.star50 {color:#7248d8;background:#f2ecff}
 .quote {font-size:15px;font-weight:650}
 .gap {display:flex;gap:9px;align-items:center;justify-content:flex-end;font-size:13px;color:var(--green);white-space:nowrap;font-weight:570}
 .track {width:clamp(32px,4vw,56px);height:5px;overflow:hidden;border-radius:5px;background:#e6f1ef;display:flex}
@@ -251,6 +252,8 @@ dialog::backdrop {background:#15233355;backdrop-filter:blur(3px)}
 .premium button:hover {background:#eef4f7}
 .premium button small {display:block;margin-top:3px}
 .premium button b {margin-right:6px}
+.watch-strip>div {grid-template-columns:repeat(3,minmax(0,1fr))}
+.watch-strip em {font-style:normal;font-size:12px;margin-left:4px}
 .macro-grid {grid-template-columns:repeat(3,minmax(0,1fr));margin:15px 0 8px}
 .reading {padding:15px 17px;font-size:13px}
 .reading b {display:inline-block;margin-top:5px;font-size:21px;margin-right:6px}
@@ -267,6 +270,9 @@ dialog::backdrop {background:#15233355;backdrop-filter:blur(3px)}
  .premium button span {font-size:14px;font-weight:600}
  .premium button small {font-size:11px}
  .premium button small span {font-size:11px;font-weight:400}
+ .watch-strip>div {grid-template-columns:1fr}
+ .watch-strip button {display:flex;align-items:center;justify-content:space-between;gap:8px}
+ .watch-strip button b,.watch-strip button span,.watch-strip button small {margin-top:0;white-space:nowrap}
  .macro-grid {grid-template-columns:1fr}
  .reading {padding:12px 14px}
  .reading b {font-size:19px}

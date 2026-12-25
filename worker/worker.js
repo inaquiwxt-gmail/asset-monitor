@@ -99,6 +99,17 @@ const ASSETS = {
     ],
     note: null,
   },
+  star50: {
+    name: '科创50',
+    subtitle: '国产硬科技观察 · 场内 588000 / 联接基金',
+    pool: 'watch', mode: 'watch', unit: '', prefix: '', dec: 1,
+    sina_code: 'sh000688', kline_src: ['qq_a', 'sh000688'],
+    ref_sina: 'sh588000', ref_label: '588000', ref_prefix: '¥', ref_dec: 3,
+    anchor_label: '国家队近期重点护盘 · 高波动硬科技观察',
+    dca_text: '观察参考 · 不单独加仓，留意 11 月前低 1151 支撑',
+    triggers: [],
+    note: '弹性显著高于宽基，已含于 A500/纳指科技暴露中，仅作辅助观察参考',
+  },
   res_metal: {
     name: '有色金属',
     subtitle: '华夏 516650 / 场外联接 016707(A)',
@@ -272,6 +283,7 @@ const TENCENT_MAP = {
   sh000510: 'sh000510', sz159352: 'sz159352',
   sh512890: 'sh512890', sz159307: 'sz159307',
   sh516650: 'sh516650', sh516150: 'sh516150',
+  sh000688: 'sh000688', sh588000: 'sh588000',
   sh518880: 'sh518880', sh513500: 'sh513500', sh513100: 'sh513100',
   sh510300: 'sh510300', sh510310: 'sh510310', sh510050: 'sh510050', sh510500: 'sh510500',
   gb_inx: 'us.INX', gb_ndx: 'us.NDX',
@@ -996,7 +1008,7 @@ async function buildPayload(env, ctx) {
   const peaksTtl = data => Object.keys(ASSETS).every(
     key => historyStatus(data.assets?.[key] || {}, cst.date) === 'ok',
   ) ? 43200 : 1800;
-  const peaksPromise = kvCachedJson(env, ctx, 'peaks-250d-v4', peaksTtl, async (stale) => {
+  const peaksPromise = kvCachedJson(env, ctx, 'peaks-250d-v5', peaksTtl, async (stale) => {
     const q = await quotesPromise;
     return computePeaks(q, stale);
   });
@@ -1264,7 +1276,7 @@ export default {
         const res = await cachedEdgeResponse(
           ctx,
           url.origin,
-          manualRefresh ? 'api-data-manual-v6' : 'api-data-v6',
+          manualRefresh ? 'api-data-manual-v7' : 'api-data-v7',
           manualRefresh ? 5 : 20,
           async () => buildPayload(env, ctx),
           isCacheable,
