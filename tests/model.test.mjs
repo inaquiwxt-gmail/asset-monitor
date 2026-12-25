@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
-  macroReadings, LEGACY, STORE, beijingDay, quoteDate, quoteIssue, readBook, record, summarize,
+  macroReadings, LEGACY, STORE, beijingDay, goldDisplayAlt, isGoldSgeOpen, quoteDate, quoteIssue, readBook, record, summarize,
 } from '../ui/model.js';
 
 const day = '2026-12-23';
@@ -289,4 +289,32 @@ test('US freshness honors NYSE early closes, holidays and 15m free-feed lag',()=
   spx.quote_time=day+' 22:40:00'; // 09:40 EST
   assert.equal(quoteIssue(spx,'spx',quoteDate(day+' 23:00:00')),'');
   assert.ok(quoteIssue(spx,'spx',quoteDate(day+' 23:11:00')));
+});
+
+test('London gold CNY conversion displays only during SGE gaps or outages and never triggers buy tiers',()=>{
+  const data=fixture();
+  const g=data.assets.gold;
+  g.quote_time=day+' 15:30:00';
+  g.xau_cny={price:700,chg_pct:-1.5,xau_usd:3260,usdcnh:6.68,quote_time:day+' 17:04:00'};
+  // 1) During SGE open (10:00), do not substitute London gold
+  assert.equal(isGoldSgeOpen(quoteDate(day+' 10:00:00')),true);
+  assert.equal(goldDisplayAlt(g,quoteDate(day+' 10:00:00')),null);
+  // 2) During SGE afternoon gap (17:05) with fresher London gold: display alt, never trigger 745 tier
+  const gapAt=quoteDate(day+' 17:05:00');
+  data.updated_at=day+' 17:05:00 CST';
+  assert.equal(isGoldSgeOpen(gapAt),false);
+  const gapView=view(data,{},'live',gapAt);
+  assert.equal(gapView.assets.gold.goldAlt.price,700);
+  assert.equal(gapView.assets.gold.pending.length,0);
+  // 3) If London gold is older than Au(T+D) (e.g. Western holiday), keep Au(T+D)
+  g.xau_cny.quote_time=day+' 02:45:00';
+  assert.equal(goldDisplayAlt(g,gapAt),null);
+  // 4) During SGE holiday/outage (10:00, Au(T+D) stale) while London gold is live: display alt, keep issue blocked
+  g.quote_time='2026-12-22 15:30:00';
+  g.xau_cny.quote_time=day+' 09:58:00';
+  data.updated_at=day+' 10:00:00 CST';
+  const holView=view(data,{},'live',now);
+  assert.equal(holView.assets.gold.goldAlt.price,700);
+  assert.ok(holView.assets.gold.issue);
+  assert.equal(holView.assets.gold.pending.length,0);
 });

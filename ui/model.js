@@ -107,6 +107,29 @@ function expired(key, time, now) {
   return older(prior,close-5);
 }
 
+export function isGoldSgeOpen(asOf) {
+  const { weekday, mins } = localParts(asOf, 'Asia/Shanghai');
+  const workday = weekday >= 1 && weekday <= 5;
+  if (weekday >= 2 && weekday <= 6 && mins <= 150) return true;
+  if (workday && mins >= 540 && mins <= 930) return true;
+  if (workday && mins >= 1200) return true;
+  return false;
+}
+
+// Visual-only 24h reference during SGE closed gaps or SGE outages; never triggers buy tiers.
+export function goldDisplayAlt(asset, asOf) {
+  const xc = asset?.xau_cny;
+  if (!xc || !Number.isFinite(xc.price) || xc.price <= 0) return null;
+  const xauTime = quoteDate(xc.quote_time);
+  if (!Number.isFinite(xauTime) || xauTime > asOf + 5 * MIN) return null;
+  const auTime = quoteDate(asset.quote_time);
+  const newerThanAu = !Number.isFinite(auTime) || xauTime > auTime;
+  if (!newerThanAu) return null;
+  if (!isGoldSgeOpen(asOf)) return xc;
+  const auBroken = asset.quote_status !== 'quoted' || !Number.isFinite(auTime) || expired('gold', auTime, asOf);
+  return auBroken && (asOf - xauTime <= 30 * MIN) ? xc : null;
+}
+
 export function quoteIssue(asset, key, asOf) {
   if (!asset || !Number.isFinite(asset.price) || asset.price<=0) return '报价缺失';
   const status = asset.quote_status;
@@ -174,7 +197,8 @@ function analyze(a, key, book, asOf, blocked) {
     }
   }
   const swept=!issue && line && a.session_low>0 && a.session_low<=line && a.price>line;
-  return {key,a:a||{},name:NAMES[key],issue,tiers,pending,next,distance,line,watching,swept,touches};
+  const goldAlt = key === 'gold' && !blocked ? goldDisplayAlt(a, asOf) : null;
+  return {key,a:a||{},name:NAMES[key],issue,tiers,pending,next,distance,line,watching,swept,touches,goldAlt};
 }
 
 export function observation(key,a) {

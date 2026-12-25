@@ -173,6 +173,7 @@ function round(n, dec = 2) {
 
 const validPrice = n => Number.isFinite(n) && n > 0;
 const GOLD_PROXY_SCALE = 105.4;
+const OZ_TO_GRAM = 31.1034768;
 const DAY_MS = 86400000;
 
 // KV 内每一项单独记录最后一次成功时间。部分刷新不能无限续期其它失败项。
@@ -1046,6 +1047,28 @@ async function buildPayload(env, ctx) {
       chg_pct: rq.chg_pct,
     } : null;
 
+    let xauCny = null;
+    if (key === 'gold') {
+      const xau = quotes.hf_XAU;
+      const cnh = quotes.fx_susdcnh;
+      if (validPrice(xau?.price) && validPrice(cnh?.price)) {
+        const cnyPrice = round((xau.price * cnh.price) / OZ_TO_GRAM, 2);
+        const prevCny = validPrice(xau.prev) && validPrice(cnh.prev)
+          ? (xau.prev * cnh.prev) / OZ_TO_GRAM
+          : null;
+        const xauCnyChg = validPrice(prevCny)
+          ? round(((cnyPrice - prevCny) / prevCny) * 100, 2)
+          : (xau.chg_pct ?? null);
+        xauCny = {
+          price: cnyPrice,
+          chg_pct: xauCnyChg,
+          xau_usd: round(xau.price, 1),
+          usdcnh: round(cnh.price, 4),
+          quote_time: xau.quote_time || '',
+        };
+      }
+    }
+
     let qdiiEtf = null;
     if (cfg.cn_etf && q && chgPct != null) {
       const [etfSym, navSym, ticker] = cfg.cn_etf;
@@ -1122,7 +1145,7 @@ async function buildPayload(env, ctx) {
       session_low: validPrice(q?.session_low) && q.session_low<=price ? q.session_low : null,
       recent: key==='gold' ? closes.data || [] : pk.recent || [],
       trend: pk.trend || null,
-      ...(key==='gold' ? {gold_check:q?.retried && !goldIssue ? 'recovered' : goldIssue || 'ok'} : {}),
+      ...(key==='gold' ? {gold_check:q?.retried && !goldIssue ? 'recovered' : goldIssue || 'ok', xau_cny: xauCny} : {}),
       history_status: history, history_source: key === 'gold' ? '518880_scaled' : cfg.kline_src[1],
       ...(key === 'gold' ? { history_basis: pk.history_basis ?? null } : {}),
       history_date: pk.prev_date || '',
@@ -1276,7 +1299,7 @@ export default {
         const res = await cachedEdgeResponse(
           ctx,
           url.origin,
-          manualRefresh ? 'api-data-manual-v7' : 'api-data-v7',
+          manualRefresh ? 'api-data-manual-v8' : 'api-data-v8',
           manualRefresh ? 5 : 20,
           async () => buildPayload(env, ctx),
           isCacheable,

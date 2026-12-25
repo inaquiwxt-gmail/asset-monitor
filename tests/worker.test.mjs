@@ -317,3 +317,17 @@ test('Tencent backup rescues missing A-share and US quotes with NY-to-Beijing ti
   assert.equal(spx.price,7430.93);
   assert.equal(spx.quote_time,'2026-12-23 05:00:00');
 });
+
+test('gold payload includes London gold CNY conversion derived from hf_XAU and fx_susdcnh',async t=>{
+  const f=setup(t);
+  f.quotes=[
+    goldQuote('09:59:50',781.52),
+    quote('hf_XAU',[3636.76,3624.21,3636.76,3636.96,3662.64,3606.47,'09:59:00',3624.21,3624,0,0,0,today,'伦敦金']),
+    quote('fx_susdcnh',['09:59:10',6.6841,6.6847,6.6794,0,0,0,0,0,'离岸人民币',0,0,0,0,0,0,0,today]),
+  ];
+  const {assets:{gold}}=await f.read();
+  assert.equal(gold.xau_cny.price,781.54);
+  assert.equal(gold.xau_cny.xau_usd,3636.8);
+  assert.equal(gold.xau_cny.usdcnh,6.6841);
+  assert.equal(gold.xau_cny.quote_time,today+' 09:59:00');
+});

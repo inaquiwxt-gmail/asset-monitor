@@ -1,4 +1,4 @@
-import { macroReadings, CORE, INCOME, WATCH, SIGNALS, STORE, readBook, record, summarize, quoteDate } from './model.js?v=5';
+import { macroReadings, CORE, INCOME, WATCH, SIGNALS, STORE, readBook, record, summarize, quoteDate } from './model.js?v=6';
 
 const $ = id=>document.getElementById(id);
 const api='https://api.inaqui.cn/api/data';
@@ -84,18 +84,19 @@ function banner() {
 }
 
 function row(x) {
-  const {a,next,issue,distance,pending}=x;
-  const change=issue?'—':signed(a.chg_pct);
+  const {a,next,issue,distance,pending,goldAlt}=x;
+  const change=goldAlt?signed(goldAlt.chg_pct):issue?'—':signed(a.chg_pct);
+  const chgCls=goldAlt?cls(goldAlt.chg_pct):issue?'':cls(a.chg_pct);
   const status=pending.length && pending.every(t=>!t.hit)?'分笔待复核':pending.length?`${pending.length} 档待处理`:issue || (distance==null?'已完成':`再跌 ${pct(distance)}`);
-  const marker=x.watching?'观察中':x.swept?'已收回':'';
-  const retained=x.key==='gold' && issue && lastGold && !a.price;
-  const displayPrice=retained?num(lastGold.price):price(x);
+  const marker=goldAlt?`伦敦金折算 · ${shortDate(goldAlt.quote_time)}`:x.watching?'观察中':x.swept?'已收回':'';
+  const retained=x.key==='gold' && issue && lastGold && !a.price && !goldAlt;
+  const displayPrice=goldAlt?num(goldAlt.price,a.dec??2):retained?num(lastGold.price):price(x);
   const target=next && (!issue || a.mode==='price') ? price(x,next.target) : '—';
   const steps=distance!=null && !pending.length ? `<span class="track"><i style="width:${Math.min(100,distance/15*100)}%"></i></span>`:'';
   return `<button class="market-row" data-panel="${x.key}">
     <span class="ident">${icon(x.key)}<span><b>${x.name}</b><small class="${marker?'hot':''}">${retained?'上次有效报价':marker||shortDate(a.quote_time)}</small></span></span>
-    <span class="quote">${displayPrice}<small class="mobile ${issue?'':cls(a.chg_pct)}">${change}</small></span>
-    <span class="desktop ${issue?'':cls(a.chg_pct)}">${change}</span><span>${target}</span>
+    <span class="quote">${displayPrice}<small class="mobile ${chgCls}">${change}</small></span>
+    <span class="desktop ${chgCls}">${change}</span><span>${target}</span>
     <span class="gap ${pending.length?'hot':issue?'dim':''}">${steps}${status}</span>${arrow}</button>`;
 }
 function lineChart(p,full=false) {
@@ -198,6 +199,12 @@ function insight(x) {
   }
   if (key==='gold') {
     const status={proxy:'主报价缺失，显示 518880 折算估价',fallback:a.quote_source==='SGE'?'显示上金所历史收盘':'显示历史折算价',missing:'主报价与备用数据均不可用',delayed:'主报价时间异常或更新延迟'};
+    if (x.goldAlt) {
+      notes.push(`休市空档以伦敦金 24h 折算替代展示：约 ${num(x.goldAlt.price)} 元/克（$${num(x.goldAlt.xau_usd,1)} × ${num(x.goldAlt.usdcnh,4)} ÷ 31.1035 · ${shortDate(x.goldAlt.quote_time)} · 仅参考不触发档位）`);
+      if (Number.isFinite(a.price)) notes.push(`上金所 Au(T+D) 最近报价 ${price(x)} 元/克 · ${shortDate(a.quote_time)}`);
+    } else if (a.xau_cny?.price>0) {
+      notes.push(`伦敦金 24h 折算参考：约 ${num(a.xau_cny.price)} 元/克（$${num(a.xau_cny.xau_usd,1)} × ${num(a.xau_cny.usdcnh,4)} ÷ 31.1035 · ${shortDate(a.xau_cny.quote_time)}）`);
+    }
     notes.push(esc(status[a.quote_status]|| (a.gold_check==='recovered'?'单独重试后恢复主报价':'Au(T+D) 主报价'))+(issue?' · 不触发新档位':''));
     if (a.recent?.length) { const d=a.recent.at(-1); notes.push('上金所 '+shortDate(d.date)+' 收盘 '+num(d.close)+' · 最低 '+num(d.low)); }
     if (issue && lastGold && lastGold.quote_time!==a.quote_time) notes.push('上次有效主报价 '+num(lastGold.price)+' 元/克 · '+shortDate(lastGold.quote_time));
@@ -274,9 +281,12 @@ function assetCard(x,details=false) {
   const watch=WATCH.includes(key);
   const high=amount(a.peak,a.dec),low=amount(a.low,a.dec);
   const range=a.range_pos;
-  const type=key==='gold'?'Au(T+D) · 元/克':a.mode==='price'?'点位锚':watch?'仅观察':'250 日回撤锚';
-  const quote=`<div class="between"><span class="ident">${icon(key)}<span><b>${x.name}</b><small>${type}</small></span></span>
-    <span class="right"><b class="value">${price(x)}</b><small class="${issue?'':cls(a.chg_pct)}">${issue||signed(a.chg_pct)}</small></span></div>`;
+  const type=key==='gold'?(x.goldAlt?'伦敦金折算 · 休市替代':'Au(T+D) · 元/克'):a.mode==='price'?'点位锚':watch?'仅观察':'250 日回撤锚';
+  const headPrice=x.goldAlt?num(x.goldAlt.price,a.dec??2):price(x);
+  const headSub=x.goldAlt?`伦敦金 ${signed(x.goldAlt.chg_pct)}`:(issue||signed(a.chg_pct));
+  const headCls=x.goldAlt?cls(x.goldAlt.chg_pct):(issue?'':cls(a.chg_pct));
+  const quote=`<div class="between"><span class="ident">${icon(key)}<span><b>${x.name}</b><small class="${x.goldAlt?'hot':''}">${type}</small></span></span>
+    <span class="right"><b class="value">${headPrice}</b><small class="${headCls}">${headSub}</small></span></div>`;
   const rangeHtml=Number.isFinite(range)?`<div class="range"><i style="left:${Math.max(0,Math.min(100,range))}%"></i></div><div class="between"><small>低 ${low}</small><small>250 日区间 ${pct(range)}</small><small>高 ${high}</small></div>`:'';
   const basis=({previous:'前收参考价',current:'当前价格',constant:'固定系数'})[a.history_basis];
   const notes=[...insight(x),
@@ -323,7 +333,7 @@ function strategy(){
     <p>A500 参考 4615 点，黄金参考 735 元/克。美股、红利按近 250 日收盘高点回撤分档。每档分两笔，间隔 1–2 周观察。A 股恐贪低于 25 或 VIX 达到 30 时作为情绪参考。</p>
     <p>原观察窗口为 2027 年一季度末至三季度。结合持仓估算、美债 10 年期收益率与情绪变化复查，预设日期不参与触发判断。</p>
     <p>提前观察线为 A500 4750 点、黄金 760 元/克、标普回撤 10%、纳指回撤 15%、红利回撤 6%。观察和历史触达不计入执行，复盘数据以已采集交易日为准。</p>
-    <p>统计来源为公开行情和第三方估算。A股与黄金按工作日近似判断，美股已纳入常规节假日与提前收盘日，其余休市期间可能提示待确认。黄金日间连续交易，主报价延迟、缺失或使用替代价时暂停触发。</p></details>`;
+    <p>统计来源为公开行情和第三方估算。A股与黄金按工作日近似判断，美股已纳入常规节假日与提前收盘日，其余休市期间可能提示待确认。黄金日间连续交易，主报价延迟、缺失或使用替代价时暂停触发；在日夜盘外休市空档若伦敦金更新更近，页面以伦敦金按离岸汇率折算的元/克价作替代展示并标注「伦敦金折算」，仅作参考不触发加仓档位。</p></details>`;
 }
 
 function panelContents() {

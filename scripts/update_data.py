@@ -228,6 +228,7 @@ NATIONAL_TEAM = [
 # 估算净投入历史参考值，允许超过 100%
 NT_COST_CAP_YI = 10500.0
 GOLD_FALLBACK_SCALE = 105.4
+OZ_TO_GRAM = 31.1034768
 GOLD_HISTORY_SOURCE = '518880_scaled'
 
 
@@ -897,6 +898,22 @@ def build_snapshot(force_peaks=False):
                 chg_pct=rq.get('chg_pct'),
             )
 
+        xau_cny = None
+        if key == 'gold':
+            xau = quotes.get('hf_XAU') or {}
+            cnh = quotes.get('fx_susdcnh') or {}
+            if _positive(xau.get('price')) and _positive(cnh.get('price')):
+                cny_price = round((xau['price'] * cnh['price']) / OZ_TO_GRAM, 2)
+                prev_cny = (xau['prev'] * cnh['prev']) / OZ_TO_GRAM if (_positive(xau.get('prev')) and _positive(cnh.get('prev'))) else None
+                xau_cny_chg = round((cny_price - prev_cny) / prev_cny * 100, 2) if _positive(prev_cny) else xau.get('chg_pct')
+                xau_cny = dict(
+                    price=cny_price,
+                    chg_pct=xau_cny_chg,
+                    xau_usd=round(xau['price'], 1),
+                    usdcnh=round(cnh['price'], 4),
+                    quote_time=xau.get('quote_time') or '',
+                )
+
         qdii_etf = None
         if cfg.get('cn_etf') and status == 'quoted' and chg_pct is not None:
             etf_sym, nav_sym, ticker = cfg['cn_etf']
@@ -1009,6 +1026,8 @@ def build_snapshot(force_peaks=False):
             next_trig=next_trig,
             dist_to_next_pct=dist_to_next_pct,
         )
+        if key == 'gold':
+            assets_out[key]['xau_cny'] = xau_cny
         if key == 'gold':
             assets_out[key]['history_basis'] = pk.get('history_basis')
 
