@@ -1,7 +1,7 @@
 {
   "schema_version": 2,
   "source": "github-snapshot",
-  "updated_at": "2026-12-25 15:35:59 CST",
+  "updated_at": "2026-12-25 23:09:17 CST",
   "peaks_updated": "2026-12-25T15:35:38.098694+08:00",
   "cycle_tag": "康波萧条尾声 → 2028–2030 新周期前夜",
   "assets": {
@@ -19,7 +19,7 @@
       "note": "单日急跌 -2%~-3% 砸向档位时，盘中/尾盘可先打一半，防次日填坑",
       "price": 4686.1296,
       "chg_pct": -0.86,
-      "quote_time": "2026-12-25 15:35:21",
+      "quote_time": "2026-12-25 15:35:51",
       "session_low": 4684.1402,
       "quote_status": "quoted",
       "quote_source": "sh000510",
@@ -108,10 +108,10 @@
       "anchor_label": "个人参考价 735 元/克",
       "dca_text": "760 元进入观察区",
       "note": "同时跟踪美国实际利率和汇率变化，单一指标无法确认转折",
-      "price": 781.52,
-      "chg_pct": -0.48,
-      "quote_time": "2026-12-25 15:30:00",
-      "session_low": 778.09,
+      "price": 781.75,
+      "chg_pct": 0.02,
+      "quote_time": "2026-12-25 23:08:45",
+      "session_low": 779.89,
       "quote_status": "quoted",
       "quote_source": "gds_AUTD",
       "history_source": "518880_scaled",
@@ -130,10 +130,10 @@
       "low": 753.56,
       "low_date": "2026-11-25",
       "ma250": 960.95,
-      "drawdown": 37.54,
-      "up_from_low": 3.71,
-      "vs_ma250": -18.67,
-      "range_pos": 5.6,
+      "drawdown": 37.52,
+      "up_from_low": 3.74,
+      "vs_ma250": -18.65,
+      "range_pos": 5.7,
       "trig_list": [
         {
           "id": "745",
@@ -173,7 +173,14 @@
         "hit": false,
         "dd_from_peak": 40.5
       },
-      "dist_to_next_pct": -4.67,
+      "dist_to_next_pct": -4.7,
+      "xau_cny": {
+        "price": 781.61,
+        "chg_pct": 0.43,
+        "xau_usd": 3636.8,
+        "usdcnh": 6.6847,
+        "quote_time": "2026-12-25 02:45:00"
+      },
       "history_basis": "previous"
     },
     "spx": {
@@ -208,10 +215,10 @@
         "ticker": "513500",
         "quote_time": "2026-12-25 15:34:58",
         "price": 2.613,
-        "nav": 2.3404,
-        "nav_date": "2026-12-23",
-        "est_iopv": 2.357,
-        "premium_pct": 10.86
+        "nav": 2.3556,
+        "nav_date": "2026-12-24",
+        "est_iopv": 2.3723,
+        "premium_pct": 10.15
       },
       "peak": 7818.93,
       "peak_date": "2026-10-06",
@@ -307,10 +314,10 @@
         "ticker": "513100",
         "quote_time": "2026-12-25 15:34:58",
         "price": 2.249,
-        "nav": 1.861,
-        "nav_date": "2026-12-23",
-        "est_iopv": 1.8703,
-        "premium_pct": 20.25
+        "nav": 1.869,
+        "nav_date": "2026-12-24",
+        "est_iopv": 1.8783,
+        "premium_pct": 19.73
       },
       "peak": 31224.69,
       "peak_date": "2026-10-06",
@@ -461,7 +468,7 @@
       "note": null,
       "price": 1.075,
       "chg_pct": 0.47,
-      "quote_time": "2026-12-25 15:34:45",
+      "quote_time": "2026-12-25 15:35:45",
       "session_low": 1.068,
       "quote_status": "quoted",
       "quote_source": "sz159307",
@@ -534,7 +541,7 @@
       "note": "弹性显著高于宽基，已含于 A500/纳指科技暴露中，仅作辅助观察参考",
       "price": 1234.6207,
       "chg_pct": -2.25,
-      "quote_time": "2026-12-25 15:35:09",
+      "quote_time": "2026-12-25 15:35:39",
       "session_low": 1219.8443,
       "quote_status": "quoted",
       "quote_source": "sh000688",
@@ -1038,50 +1045,50 @@
   },
   "sentiment": {
     "cn_fg": {
-      "value": 33.71,
-      "desc": "中立",
-      "color": "#f4c430",
-      "date": "2026-12-24",
+      "value": 14.07,
+      "desc": "恐惧",
+      "color": "#5fb87a",
+      "date": "2026-12-25",
       "changes": {
-        "one_day": 30.18,
-        "one_month": 9.23,
-        "one_week": 30.27,
-        "one_year": 66.64
+        "one_day": 33.71,
+        "one_month": 5.26,
+        "one_week": 31.53,
+        "one_year": 71.57
       },
       "deltas": {
-        "one_day": 3.53,
-        "one_month": 24.48,
-        "one_week": 3.44,
-        "one_year": -32.93
+        "one_day": -19.64,
+        "one_month": 8.81,
+        "one_week": -17.46,
+        "one_year": -57.5
       },
       "factors": [
         {
           "key": "volatility",
           "label": "50ETF波指",
-          "value": 11.62,
+          "value": 11.6,
           "unit": "%"
         },
         {
           "key": "bx",
           "label": "股债回报差",
-          "value": 0.11,
+          "value": -4.54,
           "unit": "%"
         },
         {
           "key": "premium",
           "label": "300升贴水",
-          "value": -8.6,
+          "value": -8.32,
           "unit": "%"
         },
         {
           "key": "strength",
           "label": "新高占比",
-          "value": 0.57,
+          "value": 0.54,
           "unit": "%"
         }
       ],
-      "zone": "cool",
-      "tip": "情绪偏冷，拿稳底仓，跌向 4620/4330 复核行情"
+      "zone": "fear",
+      "tip": "⚡ 极度恐惧区间，契合左侧逢跌分批布局"
     },
     "us_vix": {
       "value": 14.83,
@@ -1126,23 +1133,23 @@
         "bp20": 8.0
       },
       "cn10y": {
-        "count": 243,
+        "count": 244,
         "low": 1.65,
         "high": 1.81,
-        "bp20": -5.4
+        "bp20": -4.7
       }
     },
-    "us10y": 5.04,
-    "us10y_bp": 1.0,
-    "us_real": 2.87,
-    "cn10y": 1.54,
-    "cn10y_bp": 1.6,
-    "bonds_date": "2026-12-24",
+    "us10y": null,
+    "us10y_bp": null,
+    "us_real": null,
+    "cn10y": 1.55,
+    "cn10y_bp": 1.3,
+    "bonds_date": "2026-12-25",
     "bonds_stale": false,
-    "dxy": 106.15,
-    "dxy_chg": 0.03,
-    "usdcnh": 6.6855,
-    "usdcnh_chg": 0.09,
+    "dxy": 106.12,
+    "dxy_chg": 0.0,
+    "usdcnh": 6.6847,
+    "usdcnh_chg": 0.08,
     "eb_temp": {
       "name": "中证800",
       "score": 12,
