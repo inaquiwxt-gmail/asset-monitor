@@ -1,7 +1,7 @@
 {
   "schema_version": 2,
   "source": "github-snapshot",
-  "updated_at": "2027-01-01 16:03:23 CST",
+  "updated_at": "2027-01-02 00:38:47 CST",
   "peaks_updated": "2027-01-01T16:03:03.974585+08:00",
   "cycle_tag": "康波萧条尾声 → 2028–2030 新周期前夜",
   "assets": {
@@ -175,10 +175,10 @@
       },
       "dist_to_next_pct": -2.8,
       "xau_cny": {
-        "price": 766.94,
-        "chg_pct": 1.43,
+        "price": 766.79,
+        "chg_pct": 1.41,
         "xau_usd": 3577.0,
-        "usdcnh": 6.6688,
+        "usdcnh": 6.6675,
         "quote_time": "2027-01-01 05:57:00"
       },
       "history_basis": "previous"
@@ -1141,23 +1141,23 @@
         "bp20": 10.0
       },
       "cn10y": {
-        "count": 243,
+        "count": 244,
         "low": 1.64,
         "high": 1.81,
         "bp20": 0.6
       }
     },
-    "us10y": 5.21,
-    "us10y_bp": 15.0,
-    "us_real": 3.01,
+    "us10y": null,
+    "us10y_bp": null,
+    "us_real": null,
     "cn10y": 1.56,
-    "cn10y_bp": 0.5,
-    "bonds_date": "2026-12-31",
+    "cn10y_bp": 0.0,
+    "bonds_date": "2027-01-01",
     "bonds_stale": false,
     "dxy": 107.44,
     "dxy_chg": -0.04,
-    "usdcnh": 6.6688,
-    "usdcnh_chg": -0.0,
+    "usdcnh": 6.6675,
+    "usdcnh_chg": -0.02,
     "eb_temp": {
       "name": "中证800",
       "score": 18,
