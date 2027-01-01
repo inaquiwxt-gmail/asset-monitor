@@ -1,8 +1,8 @@
 {
   "schema_version": 2,
   "source": "github-snapshot",
-  "updated_at": "2027-01-01 10:55:05 CST",
-  "peaks_updated": "2027-01-01T00:21:39.266122+08:00",
+  "updated_at": "2027-01-01 16:03:23 CST",
+  "peaks_updated": "2027-01-01T16:03:03.974585+08:00",
   "cycle_tag": "康波萧条尾声 → 2028–2030 新周期前夜",
   "assets": {
     "a500": {
@@ -175,10 +175,10 @@
       },
       "dist_to_next_pct": -2.8,
       "xau_cny": {
-        "price": 766.88,
+        "price": 766.94,
         "chg_pct": 1.43,
         "xau_usd": 3577.0,
-        "usdcnh": 6.6683,
+        "usdcnh": 6.6688,
         "quote_time": "2027-01-01 05:57:00"
       },
       "history_basis": "previous"
@@ -224,7 +224,7 @@
       "peak_date": "2026-10-06",
       "low": 6343.72,
       "low_date": "2026-03-30",
-      "ma250": 7299.4391,
+      "ma250": 7299.4947,
       "drawdown": 7.08,
       "up_from_low": 14.53,
       "vs_ma250": -0.46,
@@ -323,7 +323,7 @@
       "peak_date": "2026-10-06",
       "low": 22953.38,
       "low_date": "2026-03-30",
-      "ma250": 27724.4676,
+      "ma250": 27724.8649,
       "drawdown": 12.68,
       "up_from_low": 18.78,
       "vs_ma250": -1.66,
@@ -646,13 +646,13 @@
     }
   },
   "national_team": {
-    "is_trading": true,
+    "is_trading": false,
     "tot_amt_yi": 292.4,
-    "tot_est_yi": 835.5,
+    "tot_est_yi": 292.4,
     "tot_avg20_yi": 148.8,
     "tot_ratio": null,
     "status": "calm",
-    "label": "盘中行情不完整",
+    "label": "非交易时段",
     "pos": {
       "etf_count": 18,
       "latest_date": "2026-12-31",
@@ -1108,7 +1108,7 @@
       "high250_date": "2026-11-20",
       "low250": 14.21,
       "low250_date": "2026-09-22",
-      "ma250": 18.8,
+      "ma250": 18.81,
       "zone": "normal",
       "label": "常态震荡",
       "tip": "情绪中性，维持标普等权定投、大仓位继续等坑",
@@ -1154,10 +1154,10 @@
     "cn10y_bp": 0.5,
     "bonds_date": "2026-12-31",
     "bonds_stale": false,
-    "dxy": 107.45,
-    "dxy_chg": -0.03,
-    "usdcnh": 6.6683,
-    "usdcnh_chg": -0.01,
+    "dxy": 107.44,
+    "dxy_chg": -0.04,
+    "usdcnh": 6.6688,
+    "usdcnh_chg": -0.0,
     "eb_temp": {
       "name": "中证800",
       "score": 18,
